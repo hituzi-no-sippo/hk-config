@@ -72,5 +72,9 @@ check_presets "$version"
 if gh release view "$version" --repo "$repository" >/dev/null 2>&1; then
 	echo "The release $version exists already."
 else
-	gh release create "$version" --repo "$repository" --verify-tag --title "$version" --notes-file "$notes"
+	# Also when the tag is from an earlier run. The list must match the tag, not the newest main.
+	git fetch --quiet --tags --force origin
+	changes=$(scripts/release-changes.sh "$version" "$version^{commit}")
+	printf '%s\n\n%s\n' "$(<"$notes")" "$changes" >"$temp_dir/release-notes.md"
+	gh release create "$version" --repo "$repository" --verify-tag --title "$version" --notes-file "$temp_dir/release-notes.md"
 fi

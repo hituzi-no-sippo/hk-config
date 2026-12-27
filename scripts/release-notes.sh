@@ -10,8 +10,7 @@ version=${1:?Usage: scripts/release-notes.sh <version>}
 # --force replaces a local tag that differs from the one on GitHub.
 git fetch --quiet --tags --force origin main
 commit=$(git rev-parse FETCH_HEAD)
-# Leave out the version itself, for a draft that is made after its tag.
-previous=$(git describe --tags --abbrev=0 --match 'v*' --exclude "$version" "$commit" 2>/dev/null || true)
+previous=$(scripts/previous-release.sh "$version")
 
 # Print the names of the steps in `enabled-steps.txt` of commit $1, or nothing without a commit.
 steps() {
@@ -38,9 +37,14 @@ hk_package=$(git show "$commit:presets.pkl" | sed -nE 's/^amends "(.*)"$/\1/p')
 added=$(comm -13 <(steps "$previous") <(steps "$commit"))
 removed=$(comm -23 <(steps "$previous") <(steps "$commit"))
 new_packages=$(comm -13 <(packages "$previous") <(packages "$commit"))
+changes=$(scripts/release-changes.sh "$version" "$commit")
 
 cat <<EOF
-<!-- TODO: say what a repository that uses the presets must change. -->
+<!-- TODO: say what a repository that uses the presets must change, and remove this comment.
+The task \`release\` adds the merged pull requests at the end. Now they are:
+
+${changes:-None.}
+-->
 
 ## Added steps
 
