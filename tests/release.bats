@@ -11,7 +11,7 @@ setup() {
 	git init --quiet --bare "$REMOTE"
 	git init --quiet "$SOURCE"
 	cd "$SOURCE" || return 1
-	cp -R "$ROOT"/{*.pkl,enabled-steps.txt,aqua.yaml,aqua-checksums.json,Taskfile.yml,groups,steps,imports,scripts} .
+	cp -R "$ROOT"/{*.pkl,enabled-steps.txt,aqua.yaml,aqua-checksums.json,Taskfile.yml,cliff.toml,groups,steps,imports,scripts} .
 	git add .
 	git commit --quiet --message 'feat: add the presets'
 	git remote add origin https://github.com/hituzi-no-sippo/hk-config
@@ -24,13 +24,23 @@ setup() {
 	export AQUA_GLOBAL_CONFIG="$BATS_TEST_TMPDIR/aqua.yaml"
 
 	export GH_LOG="$BATS_TEST_TMPDIR/gh.log" GH_CONCLUSION=success
+	: >"$GH_LOG.releases"
 	mkdir "$BATS_TEST_TMPDIR/bin"
 	cat >"$BATS_TEST_TMPDIR/bin/gh" <<'EOF'
 #!/bin/sh
 echo "$*" >>"$GH_LOG"
 case "$1 $2" in
-'release view') grep -q '^release create' "$GH_LOG" ;;
-'release create') exit "${GH_CREATE_STATUS:-0}" ;;
+'release view') grep -qx "$3" "$GH_LOG.releases" ;;
+'release create')
+	for file; do :; done
+	cp "$file" "$GH_LOG.notes"
+	[ "${GH_CREATE_STATUS:-0}" -eq 0 ] || exit "$GH_CREATE_STATUS"
+	echo "$3" >>"$GH_LOG.releases"
+	;;
+'release list')
+	for jq; do :; done
+	tac "$GH_LOG.releases" | head -n 2 | jq -R '{tagName: .}' | jq -s . | jq -r "$jq"
+	;;
 api*) echo "$GH_CONCLUSION" ;;
 esac
 EOF
@@ -40,6 +50,18 @@ EOF
 
 release() {
 	scripts/release.sh "${1:-v0.1.0}" "$BATS_TEST_TMPDIR/notes.md"
+}
+
+# Merge a pull request with the title $1 on main, as GitHub does.
+merge_pull_request() {
+	git switch --quiet --create topic
+	git commit --quiet --allow-empty --message 'feat: a commit inside the pull request'
+	git switch --quiet main
+	git merge --quiet --no-ff --message "Merge pull request #7 from hituzi-no-sippo/topic
+
+$1" topic
+	git branch --quiet --delete topic
+	git push --quiet origin main
 }
 
 # Require the remote to have no tag.
@@ -57,7 +79,6 @@ expect_no_tag() {
 	GH_CREATE_STATUS=1 expect_status 1 release
 	local tagged
 	tagged=$(git rev-parse main)
-	sed -i '/^release create/d' "$GH_LOG"
 	git commit --quiet --allow-empty --message 'chore: change main'
 	git push --quiet origin main
 	expect_status 0 release
@@ -92,7 +113,7 @@ EOF
 	cp "$BATS_TEST_TMPDIR/notes.md" sub/draft.md
 	cd sub
 	expect_status 0 go-task release VERSION=v0.1.0 NOTES=draft.md
-	expect_equal "$(grep -c -- "--notes-file $(realpath draft.md)$" "$GH_LOG")" 1
+	expect_equal "$(head -n 1 "$GH_LOG.notes")" "$(head -n 1 draft.md)"
 }
 
 @test "nothing is tagged when the CI has not passed" {
@@ -141,4 +162,58 @@ EOF
 	expect_status 0 scripts/release-notes.sh v0.2.0
 	expect_output $'## Added steps\n\n- `new_step`\n\n## Removed steps\n\n- `typos`\n'
 	expect_output $'packages:\n  - name: example/new-tool@v1.0.0\n```'
+}
+
+@test "the release lists the merged pull requests by their titles" {
+	merge_pull_request 'feat: come before the first release'
+	expect_status 0 release
+	expect_equal "$(cat "$GH_LOG.notes")" "$(cat "$BATS_TEST_TMPDIR/notes.md")"
+	merge_pull_request 'fix: repair a step'
+	merge_pull_request 'refactor!: rename a helper'
+	merge_pull_request 'feat(groups): add a step'
+	merge_pull_request 'ci: change a job'
+	merge_pull_request 'revert: add a step'
+	merge_pull_request 'Revert "feat: add a step"'
+	merge_pull_request 'Change something'
+	merge_pull_request 'circular imports are gone'
+	git commit --quiet --allow-empty --message 'feat: a commit without a pull request'
+	git push --quiet origin main
+	local changes='## Changes
+
+### Breaking changes
+
+- rename a helper (#7)
+
+### Features
+
+- groups: add a step (#7)
+
+### Fixes
+
+- repair a step (#7)
+
+### Reverts
+
+- add a step (#7)
+- Revert "feat: add a step" (#7)
+
+### Other
+
+- Change something (#7)
+- circular imports are gone (#7)'
+	# A tag without a release does not start a new list.
+	git tag --annotate --message v0.1.1 v0.1.1 HEAD~2
+	expect_status 0 scripts/release-notes.sh v0.2.0
+	expect_output "$changes"
+	GH_CREATE_STATUS=1 expect_status 1 release v0.2.0
+	# A pull request that is merged after the tag belongs to the next release.
+	merge_pull_request 'feat: come after the tag'
+	git tag --delete v0.2.0
+	expect_status 0 release v0.2.0
+	expect_equal "$(cat "$GH_LOG.notes")" "$(cat "$BATS_TEST_TMPDIR/notes.md")
+
+$changes"
+	# The list of a version stays the same after its release.
+	expect_status 0 scripts/release-changes.sh v0.2.0 v0.2.0
+	expect_output "$changes"
 }

@@ -6,7 +6,7 @@ hk の pkl のプリセット。使う側は `presets.pkl` を `amends` し、`s
 
 - aqua で入れられるもの:
   `imports/<種類>.yaml` に足す。`<種類>` は、そのツールを使う `groups/` のファイルと同じ名前にする。`aqua.yaml` がまとめて読む。checksum は linux/amd64 だけを対象にする (pkl には macOS の amd64 版がない)
-- このリポジトリの作業だけで使うもの (`go-task`):
+- このリポジトリの作業だけで使うもの (`go-task`、`git-cliff`):
   `aqua.yaml` に直接足す。`imports/` には、`groups/` に同じ名前のファイルがある種類しか置けない
 - aqua で入れられないもの:
   mise で入れる
@@ -107,7 +107,9 @@ main へ直接 push しない。ブランチを push して PR を作り、CI �
 gh pr merge <number> --merge --delete-branch
 ```
 
-GitHub の ruleset はまだ付けていない。CI が失敗した PR のマージも、main への直接の push も、GitHub は止めない。
+PR の題名は、コミットメッセージと同じ Conventional Commits の形で書く。リリースノートに、そのまま載るため。使う側の設定を壊す変更には `feat!:` のように `!` を付ける。
+
+main の ruleset はまだ付けていない。CI が失敗した PR のマージも、main への直接の push も、GitHub は止めない。
 
 ## リリース
 
