@@ -136,6 +136,11 @@
       "algorithm": "sha256"
     },
     {
+      "id": "github_release/github.com/orhun/git-cliff/v2.14.2/git-cliff-2.14.2-x86_64-unknown-linux-musl.tar.gz",
+      "checksum": "FA21E2FC70046FCFD0E43E5E4613873AB799AFF3D9DC8559C00D31B270E417D0",
+      "algorithm": "sha256"
+    },
+    {
       "id": "github_release/github.com/owenlamont/ryl/v0.31.0/ryl-x86_64-unknown-linux-musl.tar.gz",
       "checksum": "4634FE2B986B3B22F39E5CC4F5F2C5E00BB2AF4C4861AA0C0A5C721DA51149F0",
       "algorithm": "sha256"

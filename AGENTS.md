@@ -6,7 +6,7 @@ hk の pkl のプリセット。使う側は `presets.pkl` を `amends` し、`s
 
 - aqua で入れられるもの:
   `imports/<種類>.yaml` に足す。`<種類>` は、そのツールを使う `groups/` のファイルと同じ名前にする。`aqua.yaml` がまとめて読む。checksum は linux/amd64 だけを対象にする (pkl には macOS の amd64 版がない)
-- このリポジトリの作業だけで使うもの (`go-task`):
+- このリポジトリの作業だけで使うもの (`go-task`、`git-cliff`):
   `aqua.yaml` に直接足す。`imports/` には、`groups/` に同じ名前のファイルがある種類しか置けない
 - aqua で入れられないもの:
   mise で入れる
