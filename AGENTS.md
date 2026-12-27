@@ -109,7 +109,9 @@ gh pr merge <number> --merge --delete-branch
 
 PR の題名は、コミットメッセージと同じ Conventional Commits の形で書く。リリースノートに、そのまま載るため。使う側の設定を壊す変更には `feat!:` のように `!` を付ける。
 
-main の ruleset はまだ付けていない。CI が失敗した PR のマージも、main への直接の push も、GitHub は止めない。
+CI を待たずに離れるときは `--auto` を足す。`required` が通ると、GitHub がマージする。
+
+main の ruleset (`main-pull-request`) が、main への直接の push と、`required` が通っていない PR のマージを止める。所有者の例外はない。`required` は、GitHub Actions が出した結果だけを数える。
 
 ## リリース
 
