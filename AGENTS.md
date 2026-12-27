@@ -6,6 +6,8 @@ hk の pkl のプリセット。使う側は `presets.pkl` を `amends` し、`s
 
 - aqua で入れられるもの:
   `imports/<種類>.yaml` に足す。`<種類>` は、そのツールを使う `groups/` のファイルと同じ名前にする。`aqua.yaml` がまとめて読む。checksum は linux/amd64 だけを対象にする (pkl には macOS の amd64 版がない)
+- このリポジトリの作業だけで使うもの (`go-task`):
+  `aqua.yaml` に直接足す。`imports/` には、`groups/` に同じ名前のファイルがある種類しか置けない
 - aqua で入れられないもの:
   mise で入れる
 - テストで使う gem (`rubocop`):
@@ -48,6 +50,7 @@ tests/run.sh
 | 生成ファイルも調べる step             | `tests/generated.bats`                                 |
 | `steps/` の step を、使う側で読むこと | `tests/own-steps.bats`                                 |
 | 署名のないコミットの push が止まる    | `tests/signed-commits.bats`                            |
+| リリースの手順                        | `tests/release.bats`                                   |
 
 `hk-test.pkl` を直接 `hk test` で動かさない。テストは一時ディレクトリで動くので、`tests/run.sh` が指す `AQUA_GLOBAL_CONFIG` と `PATH` がないと、別の版のツールで動く。
 
@@ -105,6 +108,11 @@ gh pr merge <number> --merge --delete-branch
 ```
 
 GitHub の ruleset はまだ付けていない。CI が失敗した PR のマージも、main への直接の push も、GitHub は止めない。
+
+## リリース
+
+`docs/releasing.md` の手順で、`v0.1.0` の形のタグを出す。使う側はタグを指定してプリセットを読む。
+hk は一度読んだタグを読み直さないので、出したタグは付け直さず、次の版を出す。
 
 ## CI
 
