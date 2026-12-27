@@ -1,0 +1,13 @@
+amends "../group.pkl"
+
+import "../builtins.pkl"
+
+customSteps {
+  ["sql_fluff"] = (builtins.steps["sql_fluff"]) {
+    // sqlfluff fails without a dialect.
+    // The options of `git grep` override the git settings of the user.
+    step_condition =
+      module.hasFile(List("**/.sqlfluff"))
+        + #" || exec_ok("git grep -qG --no-recurse-submodules --untracked '^[[].*sqlfluff' -- '*pyproject.toml' '*setup.cfg' '*tox.ini' '*pep8.ini'")"#
+  }
+}

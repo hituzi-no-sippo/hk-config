@@ -1,0 +1,32 @@
+amends "../group.pkl"
+
+import "package://github.com/jdx/hk/releases/download/v2.19.0/hk@2.19.0#/Config.pkl"
+
+import "../builtins.pkl"
+
+customSteps {
+  // Fail and show the typos, but do not fix them. typos also reports correct words that it does not
+  // know, such as the names of tools, and a fix in `pre-commit` would commit the wrong word.
+  // Without `check_diff`, because hk applies its diff as a fix.
+  ["typos"] = (builtins.steps["typos"]) {
+    check = new Config.CommandSpec {
+      // The other formats print the whole line, which can hold a secret, and hk writes it to the log.
+      command = "typos --force-exclude --format brief -- {{files}}"
+      effect = "read"
+    }
+    check_diff = null
+    fix = null
+    tests = (
+      builtins.steps["typos"].tests
+        .toMap()
+        .filter((test, _) -> test.startsWith("check "))
+        .toMapping()
+    ) {
+      ["check bad file"] {
+        expect {
+          code = 2
+        }
+      }
+    }
+  }
+}

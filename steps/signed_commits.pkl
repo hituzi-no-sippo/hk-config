@@ -1,0 +1,116 @@
+/// A step that stops a push of commits without a signature. hk does not ship it as a builtin.
+///
+/// It works only in the `pre-push` hook. Without the presets, add it there and not to the top-level
+/// `steps`, which hk also runs in `check`, `fix`, and `pre-commit`:
+///
+/// ```pkl
+/// hooks {
+///   ["pre-push"] {
+///     steps {
+///       ["signed_commits"] = custom.signed_commits
+///     }
+///   }
+/// }
+/// ```
+module hk_config.steps.signed_commits
+
+import "package://github.com/jdx/hk/releases/download/v2.19.0/hk@2.19.0#/Config.pkl"
+
+/// Fails when a pushed commit has no signature, and shows how to sign it.
+///
+/// The step checks the commits that no remote-tracking branch has. It does not start at hk's
+/// `from_ref`, which can be the local `main` and then hides the commits there.
+///
+/// It looks only for a signature, not for whose it is, because the keys of other people and of GitHub
+/// are often not on this computer.
+signed_commits = new Config.Step {
+  // With `skip_generated`, hk would skip the step when the push changes only generated files.
+  allow_generated = true
+  // The lines that git gives the hook, one for each pushed ref: `<ref> <commit> <remote ref> <commit>`.
+  // `requires_ref_range` would refuse a push of several branches.
+  // Without lines, git has nothing to push when it gave the hook the name and the URL of the remote.
+  // Otherwise someone runs `hk run pre-push`, so write a line for its range.
+  stdin =
+    "{% if hook_stdin %}{{hook_stdin}}{% elif hook_args | default(value='') | trim | split(pat=' ') | length > 1 %}nothing 0{% elif to_ref %}{{to_ref}} {{to_ref}}{% endif %}\n"
+  check = new Config.CommandSpec {
+    command =
+      #"""
+      refs=0
+      status=0
+      parents=
+      # The arguments of the script are the branches to sign.
+      set --
+      while read -r ref commit _; do
+        [ -n "$commit" ] || continue
+        refs=$((refs + 1))
+        case $commit in
+          *[!0]*) ;;
+          # The push deletes the ref.
+          *) continue ;;
+        esac
+        added=$(git rev-list --topo-order --format=raw "$commit" --not --remotes) || exit 1
+        # The raw format indents the message, so only a header can start a line with `gpgsig`.
+        unsigned=$(printf '%s\n' "$added" | awk '
+          function flush() { if (commit != "" && !signed) print commit }
+          /^commit / { flush(); commit = $2; signed = 0 }
+          /^gpgsig/ { signed = 1 }
+          END { flush() }
+        ')
+        [ -n "$unsigned" ] || continue
+        status=1
+        echo "These commits of $ref have no signature:" >&2
+        printf '%s\n' "$unsigned" | git log --no-walk=unsorted --stdin --format='  %h %s' >&2
+        case $ref in
+          HEAD | refs/heads/* | refs/notes/*) set -- "$@" "$ref" ;;
+        esac
+        parents="$parents $(git log -1 --format=%p "$(printf '%s\n' "$unsigned" | tail -n 1)")"
+      done
+      if [ "$refs" -eq 0 ]; then
+        echo "There is no push to check. Run this step only in the pre-push hook." >&2
+        exit 1
+      fi
+      if [ "$status" -ne 0 ]; then
+        if [ $# -gt 0 ]; then
+          echo "Sign them, and push again:"
+        else
+          set -- '<branch>'
+          echo "Sign them in the branch that has them. Then make the tag again, if you push one:"
+        fi
+        # Not `git rebase`: it makes the merges again, and loses what someone changed in them by hand.
+        # The commits before the oldest one without a signature, and those of the remote, stay as they are.
+        # One command for all branches, because each command signs the commits that they share again.
+        echo "  FILTER_BRANCH_SQUELCH_WARNING=1 git filter-branch -f --commit-filter 'git commit-tree -S \"\$@\"' --$(git rev-parse --sq-quote "$@") --not --remotes$parents"
+      fi >&2
+      exit "$status"
+      """#
+    effect = "read"
+  }
+  tests {
+    local const function test(commits: String, expected: Int, message: String?): Config.StepTest = new {
+      tmpdir = true
+      // Sign with a new SSH key, whatever the git settings of the user are.
+      before =
+        """
+        export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
+        ssh-keygen -q -t ed25519 -N '' -f key
+        git init --quiet
+        git config user.name test
+        git config user.email test@example.com
+        git config gpg.format ssh
+        git config user.signingKey "$PWD/key"
+        \(commits)
+        """
+      from_ref = "HEAD"
+      expect {
+        code = expected
+        stderr = message
+      }
+    }
+    local const signed = "git commit --quiet --allow-empty --gpg-sign --message signed"
+    local const unsigned = "git commit --quiet --allow-empty --no-gpg-sign --message unsigned"
+    ["check signed commits"] = test("\(signed)\n\(signed)", 0, null)
+    ["check unsigned commit"] = test("\(unsigned)\n\(signed)", 1, " unsigned\n")
+    ["check unsigned commit on the remote"] =
+      test("\(unsigned)\ngit update-ref refs/remotes/origin/main HEAD\n\(signed)", 0, null)
+  }
+}

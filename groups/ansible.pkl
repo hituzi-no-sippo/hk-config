@@ -1,0 +1,20 @@
+amends "../group.pkl"
+
+import "../builtins.pkl"
+
+customSteps {
+  ["ansible_lint"] = (builtins.steps["ansible_lint"]) {
+    // ansible-lint takes any YAML file for a playbook.
+    step_condition =
+      module.hasFile(
+        List(
+          "**/ansible.cfg",
+          "**/.ansible-lint",
+          "**/.ansible-lint.yml",
+          "**/.ansible-lint.yaml",
+          "**/.config/ansible-lint.yml",
+          "**/.config/ansible-lint.yaml",
+        ),
+      )
+  }
+}

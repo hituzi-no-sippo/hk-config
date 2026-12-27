@@ -1,0 +1,9 @@
+/// The steps that `hk test` tests. Run it with `tests/run.sh`.
+///
+/// The steps are not in a `Group`: `hk test` skips the steps in a group and still succeeds.
+/// This file is not in `tests/`: `hk test` then ignores the files that the tests write.
+amends "package://github.com/jdx/hk/releases/download/v2.19.0/hk@2.19.0#/Config.pkl"
+
+import "./tests/scope.pkl"
+
+steps = scope.steps

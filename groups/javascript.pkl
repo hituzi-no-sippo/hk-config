@@ -1,0 +1,84 @@
+amends "../group.pkl"
+
+import "package://github.com/jdx/hk/releases/download/v2.19.0/hk@2.19.0#/Config.pkl"
+
+import "../builtins.pkl"
+
+builtinNames = List("knip")
+
+/// The files that the steps `ryl_format`, `tombi_format`, `ryl_markdown_format`, and `rumdl` format.
+local otherFormats: List<String> =
+  List("**/*.yaml", "**/*.yml", "**/*.toml", "**/*.md", "**/*.markdown")
+
+local vpCheck: List<String> =
+  List("vp", "check", "--deny-warnings", "--no-error-on-unmatched-pattern")
+
+/// A test of the fix of oxlint, in place of hk's.
+///
+/// hk's test expects `--fix` to fix `double-comparisons`, but newer versions of oxlint leave it,
+/// because the fix can change the logic: https://github.com/oxc-project/oxc/issues/22967
+/// Remove this when hk's tests pass with the versions in `imports/javascript.yaml` and `mise.toml`.
+local fixesDoubleSpread: Config.StepTest = (builtins.steps["ox_lint"].tests["fix bad file"]) {
+  write {
+    ["foo.ts"] = "foo([...[1, 2]]);\n"
+  }
+  expect {
+    files {
+      ["foo.ts"] = "foo([1, 2]);\n"
+    }
+  }
+}
+
+/// Whether the repository uses Vite+. Its command `vp` has its own versions of oxfmt and oxlint.
+///
+/// Only the `package.json` at the root counts, because the configuration of Vite+ belongs there.
+local usesVitePlus: String = #"exec_ok("grep -qs '\"vite-plus\" *:' package.json")"#
+
+/// Whether the repository has workspaces. In any other one, sherif fails.
+///
+/// `pnpm-workspace.yaml` counts only with `packages`, because pnpm also reads its settings from it.
+local hasWorkspaces: String =
+  #"exec_ok("grep -qs '\"workspaces\" *:' package.json")"#
+    + #" || exec_ok("test -f package.json && grep -qs '^packages *:' pnpm-workspace.yaml")"#
+
+customSteps {
+  ["sherif"] = (builtins.steps["sherif"]) {
+    step_condition = hasWorkspaces
+  }
+  // Formats, lints, and checks the types, in place of `oxfmt`, `ox_lint`, and `tsc`.
+  ["vp_check"] = (builtins.steps["vp_check"]) {
+    step_condition = usesVitePlus
+    exclude = module.lockfiles + otherFormats
+    depends = List("knip", "sherif", "stylelint")
+    // Fail on warnings, as `ox_lint` does.
+    check { command { argv = vpCheck + List("{{files}}") } }
+    fix { command { argv = vpCheck + List("--fix", "{{files}}") } }
+    tests {
+      ["fix bad file"] = (fixesDoubleSpread) {
+        write {
+          // `vp` needs a package.
+          ["package.json"] = "{}\n"
+        }
+      }
+      // hk's command succeeds with a warning.
+      ["fix bad file with remaining warning"] {
+        expect {
+          code = 1
+        }
+      }
+    }
+  }
+  ["tsc"] = (builtins.steps["tsc"]) {
+    step_condition = "!" + usesVitePlus
+  }
+  ["oxfmt"] = (builtins.steps["oxfmt"]) {
+    step_condition = "!" + usesVitePlus
+    exclude = module.lockfiles + otherFormats
+    // Format after the linters, because their fixes can leave a file that is not formatted.
+    depends = List("knip", "ox_lint", "sherif", "stylelint")
+  }
+  ["ox_lint"] = (builtins.steps["ox_lint"]) {
+    step_condition = "!" + usesVitePlus
+    tests { ["fix bad file"] = fixesDoubleSpread }
+  }
+}

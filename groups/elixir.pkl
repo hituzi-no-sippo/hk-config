@@ -1,0 +1,3 @@
+amends "../group.pkl"
+
+builtinNames = List("mix_compile", "mix_fmt")

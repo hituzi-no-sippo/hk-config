@@ -1,0 +1,38 @@
+/// Shared hk presets.
+///
+/// Amend this module and assign `steps = helpers.preset(new {})`.
+/// The top-level `steps` hold every step, and each hook takes its own from them.
+amends "package://github.com/jdx/hk/releases/download/v2.19.0/hk@2.19.0#/Config.pkl"
+
+import "./helpers.pkl"
+
+min_hk_version = "2.19.0"
+
+// Leave the files that `.gitattributes` marks `linguist-generated` as the tool wrote them.
+// The steps that must also check them have `allow_generated` (see `builtins.pkl`).
+skip_generated = true
+
+steps = helpers.preset(new {})
+
+// hk adds a top-level entry to `check`, `fix`, and `pre-commit` when the hook has none of that name,
+// so `helpers.hookSteps` keeps every entry, even without steps.
+hooks {
+  ["check"] {
+    steps = helpers.hookSteps("check", module.steps)
+  }
+  ["fix"] {
+    steps = helpers.hookSteps("fix", module.steps)
+  }
+  ["pre-commit"] {
+    env = helpers.offlineEnv
+    steps = helpers.hookSteps("pre-commit", module.steps)
+  }
+  // Check the pushed commits without fixing them.
+  ["pre-push"] {
+    env = helpers.offlineEnv
+    steps = helpers.hookSteps("pre-push", module.steps)
+  }
+  ["commit-msg"] {
+    steps = helpers.hookSteps("commit-msg", module.steps)
+  }
+}

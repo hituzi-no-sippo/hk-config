@@ -1,0 +1,763 @@
+# The steps that the presets enable, by group.
+# Generated from enabled-steps.pkl. Update it with `hk fix --all --step enabled_steps`.
+#
+# [!]: the step runs on every text file or on `hk.pkl`, and needs a tool other than hk and git,
+# so every repository that uses the presets fails until it installs the tool.
+
+== git ==
+
+check_added_large_files
+  files: glob **/*
+  run: hk util check-added-large-files {{files}}
+check_case_conflict
+  files: glob **/*
+  run: hk util check-case-conflict {{files}}
+check_portable_filenames
+  files: glob **/*
+  run: hk util check-portable-filenames {{files}}
+check_symlinks
+  files: glob **/*
+  run: hk util check-symlinks {{files}}
+destroyed_symlinks
+  files: (any)
+  run: hk util destroyed-symlinks
+check_merge_conflict
+  files: types text
+  exclude: **/*.md **/*.markdown **/*.mdx **/*.rst
+  run: hk util check-merge-conflict --assume-in-merge {{files}}
+no_commit_to_branch
+  files: (any)
+  run: git rev-parse --quiet --verify MERGE_HEAD >/dev/null || hk util no-commit-to-branch
+signed_commits
+  files: (any)
+  run: refs=0
+       status=0
+       parents=
+       # The arguments of the script are the branches to sign.
+       set --
+       while read -r ref commit _; do
+         [ -n "$commit" ] || continue
+         refs=$((refs + 1))
+         case $commit in
+           *[!0]*) ;;
+           # The push deletes the ref.
+           *) continue ;;
+         esac
+         added=$(git rev-list --topo-order --format=raw "$commit" --not --remotes) || exit 1
+         # The raw format indents the message, so only a header can start a line with `gpgsig`.
+         unsigned=$(printf '%s\n' "$added" | awk '
+           function flush() { if (commit != "" && !signed) print commit }
+           /^commit / { flush(); commit = $2; signed = 0 }
+           /^gpgsig/ { signed = 1 }
+           END { flush() }
+         ')
+         [ -n "$unsigned" ] || continue
+         status=1
+         echo "These commits of $ref have no signature:" >&2
+         printf '%s\n' "$unsigned" | git log --no-walk=unsorted --stdin --format='  %h %s' >&2
+         case $ref in
+           HEAD | refs/heads/* | refs/notes/*) set -- "$@" "$ref" ;;
+         esac
+         parents="$parents $(git log -1 --format=%p "$(printf '%s\n' "$unsigned" | tail -n 1)")"
+       done
+       if [ "$refs" -eq 0 ]; then
+         echo "There is no push to check. Run this step only in the pre-push hook." >&2
+         exit 1
+       fi
+       if [ "$status" -ne 0 ]; then
+         if [ $# -gt 0 ]; then
+           echo "Sign them, and push again:"
+         else
+           set -- '<branch>'
+           echo "Sign them in the branch that has them. Then make the tag again, if you push one:"
+         fi
+         # Not `git rebase`: it makes the merges again, and loses what someone changed in them by hand.
+         # The commits before the oldest one without a signature, and those of the remote, stay as they are.
+         # One command for all branches, because each command signs the commits that they share again.
+         echo "  FILTER_BRANCH_SQUELCH_WARNING=1 git filter-branch -f --commit-filter 'git commit-tree -S \"\$@\"' --$(git rev-parse --sq-quote "$@") --not --remotes$parents"
+       fi >&2
+       exit "$status"
+
+== text ==
+
+byte_order_marker
+  files: types text
+  run: hk util check-byte-order-marker --diff {{files}}
+keep_sorted [!]
+  files: types text
+  run: keep-sorted --mode lint {{files}}
+mixed_line_ending
+  files: types text
+  run: hk util mixed-line-ending --diff {{files}}
+newlines
+  files: types text
+  run: hk util end-of-file-fixer --diff {{files}}
+fix_smart_quotes
+  files: types text
+  exclude: **/*.lock **/*-lock.{json,yaml,yml} **/*.lock.{json,yaml,yml} **/npm-shrinkwrap.json **/pnpm-lock.*.yaml **/.pnp.cjs **/pylock.toml **/pylock.*.toml **/aqua-checksums.json **/PklProject.deps.json **/*.resolved **/*.yaml **/*.yml **/*.toml
+  run: hk util fix-smart-quotes --diff {{files}}
+trailing_whitespace
+  files: types text
+  exclude: **/*.lock **/*-lock.{json,yaml,yml} **/*.lock.{json,yaml,yml} **/npm-shrinkwrap.json **/pnpm-lock.*.yaml **/.pnp.cjs **/pylock.toml **/pylock.*.toml **/aqua-checksums.json **/PklProject.deps.json **/*.resolved **/*.yaml **/*.yml **/*.toml **/*.md **/*.markdown **/*.mdx **/*.mdc **/*.qmd **/*.Rmd **/*.csv **/*.tsv **/*.diff **/*.patch **/*.snap
+  run: hk util trailing-whitespace --diff {{files}}
+editorconfig_checker [!]
+  files: types text
+  exclude: **/*.lock **/*-lock.{json,yaml,yml} **/*.lock.{json,yaml,yml} **/npm-shrinkwrap.json **/pnpm-lock.*.yaml **/.pnp.cjs **/pylock.toml **/pylock.*.toml **/aqua-checksums.json **/PklProject.deps.json **/*.resolved **/*.yaml **/*.yml **/*.toml **/*.md **/*.markdown **/*.mdx
+  run: editorconfig-checker {{files}}
+
+== spelling ==
+
+typos [!]
+  files: types text
+  run: typos --force-exclude --format brief -- {{files}}
+
+== secrets ==
+
+betterleaks [!]
+  files: types text binary
+  run: sh -c findings=$("$@")
+       status=$?
+       [ -n "$findings" ] || exit "$status"
+       printf '%s\n' "$findings" | jq -rR '
+         try (
+           fromjson.finding
+           | values
+           | "\(.location.path):\(.location.start_line): \(.rule_id)"
+             + if (.attributes["git.sha"] // "") != "" then " in the commit \(.attributes["git.sha"])" else "" end
+         ) catch "betterleaks wrote a line that is not a finding"
+       ' || exit 1
+       exit "$status" sh betterleaks fs --log-level=warn --redact --no-banner --jsonl -- {{files}}
+detect_private_key
+  files: types text binary
+  run: hk util detect-private-key -- {{files}}
+kingfisher [!]
+  files: types text binary
+  run: sh -c export KF_RULE_CACHE_DIR="${KF_RULE_CACHE_DIR:-/var/tmp/kingfisher-rule-cache-$(id -u)}"
+       exec "$@" sh kingfisher scan --no-update-check --no-validate --quiet --redact -- {{files}}
+trufflehog [!]
+  files: types text binary
+  run: sh -c findings=$("$@")
+       status=$?
+       [ -n "$findings" ] || exit "$status"
+       printf '%s\n' "$findings" | jq -rR '
+         try (
+           fromjson
+           | (.SourceMetadata.Data | .Filesystem // .Git) as $at
+           | "\($at.file // "commit message"):\($at.line // 1): \(.DetectorName)"
+             + if $at.commit then " in the commit \($at.commit)" else "" end
+         ) catch "trufflehog wrote a line that is not a finding"
+       ' || exit 1
+       [ "$status" -ne 0 ] || exit 1
+       exit "$status" sh trufflehog filesystem --fail --no-update --no-verification --json -- {{files}}
+
+== dependencies ==
+
+osv_scanner
+  files: glob **/*.deps.json **/*requirements*.txt **/buildscript-gradle.lockfile **/bun.lock **/cabal.project.freeze **/Cargo.lock **/composer.lock **/conan.lock **/Gemfile.lock **/gems.locked **/go.mod **/gradle.lockfile **/gradle/verification-metadata.xml **/mix.lock **/npm-shrinkwrap.json **/package_config.json **/package-lock.json **/packages.config **/packages.lock.json **/pdm.lock **/Pipfile.lock **/pnpm-lock.yaml **/poetry.lock **/pom.xml **/pubspec.lock **/pylock.toml **/renv.lock **/stack.yaml.lock **/uv.lock **/yarn.lock
+  run: osv-scanner scan source --allow-no-lockfiles --format sarif {{files}}
+
+== renovate ==
+
+renovate_deps
+  files: glob **/*
+  when: exec_ok("git ls-files --cached --others --exclude-standard -- ':(glob).github/renovate-tracked-deps.json' | grep -q .")
+  run: flint checker renovate-deps --files-from -
+
+== shebang ==
+
+check_executables_have_shebangs
+  files: types text
+  run: hk util check-executables-have-shebangs {{files}}
+check_shebang_scripts_are_executable
+  files: types text
+  run: hk util check-shebang-scripts-are-executable {{files}}
+
+== hk ==
+
+hk_validate
+  files: glob hk.pkl .config/hk.pkl
+  run: hk validate --deny-warnings
+
+== pkl ==
+
+pkl [!]
+  files: types pkl
+  run: sh -c 'dir=.
+       while [ ! -f "$dir/PklProject" ] && [ "$(cd "$dir" && pwd)" != "$(cd "$dir/.." && pwd)" ]; do dir=$dir/..; done
+       readers=$(pkl eval -x evaluatorSettings.externalModuleReaders "$dir/PklProject" 2>/dev/null) || readers=null
+       [ "$readers" != null ] || set -- --external-module-reader "hk=hk read" "$@"
+       exec pkl eval "$@"' sh {{files}} >/dev/null
+pkl_format [!]
+  files: types pkl
+  run: pkl format --diff-name-only {{ files }}
+
+== javascript ==
+
+knip
+  files: types javascript typescript
+  run: knip --no-progress --directory {{workspace}}
+sherif
+  files: glob **/package.json **/pnpm-workspace.yaml
+  when: exec_ok("grep -qs '\"workspaces\" *:' package.json") || exec_ok("test -f package.json && grep -qs '^packages *:' pnpm-workspace.yaml")
+  run: sherif
+vp_check
+  files: glob **/*.js **/*.mjs **/*.cjs **/*.ts **/*.mts **/*.cts **/*.jsx **/*.tsx **/*.mdx **/*.vue **/*.svelte **/*.astro **/*.json **/*.jsonc **/*.json5 **/*.yaml **/*.yml **/*.md **/*.markdown **/*.html **/*.htm **/*.css **/*.scss **/*.less **/*.graphql **/*.gql **/*.handlebars **/*.hbs **/*.toml
+  exclude: **/*.lock **/*-lock.{json,yaml,yml} **/*.lock.{json,yaml,yml} **/npm-shrinkwrap.json **/pnpm-lock.*.yaml **/.pnp.cjs **/pylock.toml **/pylock.*.toml **/aqua-checksums.json **/PklProject.deps.json **/*.resolved **/*.yaml **/*.yml **/*.toml **/*.md **/*.markdown
+  when: exec_ok("grep -qs '\"vite-plus\" *:' package.json")
+  run: vp check --deny-warnings --no-error-on-unmatched-pattern {{files}}
+tsc
+  files: glob **/*.ts **/*.tsx
+  when: !exec_ok("grep -qs '\"vite-plus\" *:' package.json")
+  run: tsc --noEmit -p {{workspace_indicator}}
+oxfmt
+  files: glob **/*.js **/*.mjs **/*.cjs **/*.ts **/*.mts **/*.cts **/*.jsx **/*.tsx **/*.mdx **/*.vue **/*.json **/*.jsonc **/*.json5 **/*.yaml **/*.yml **/*.toml **/*.md **/*.markdown **/*.html **/*.htm **/*.css **/*.scss **/*.less **/*.graphql **/*.gql **/*.handlebars **/*.hbs
+  exclude: **/*.lock **/*-lock.{json,yaml,yml} **/*.lock.{json,yaml,yml} **/npm-shrinkwrap.json **/pnpm-lock.*.yaml **/.pnp.cjs **/pylock.toml **/pylock.*.toml **/aqua-checksums.json **/PklProject.deps.json **/*.resolved **/*.yaml **/*.yml **/*.toml **/*.md **/*.markdown
+  when: !exec_ok("grep -qs '\"vite-plus\" *:' package.json")
+  run: oxfmt --check --no-error-on-unmatched-pattern {{files}}
+ox_lint
+  files: glob **/*.js **/*.mjs **/*.cjs **/*.ts **/*.mts **/*.cts **/*.jsx **/*.tsx **/*.vue **/*.svelte **/*.astro
+  when: !exec_ok("grep -qs '\"vite-plus\" *:' package.json")
+  run: oxlint --deny-warnings --format sarif {{files}}
+
+== astro ==
+
+astro
+  files: glob **/*.astro
+  run: astro check {{files}}
+
+== css ==
+
+stylelint
+  files: glob **/*.css **/*.scss **/*.sass **/*.less
+  when: exec_ok("git ls-files --cached --others --exclude-standard -- ':(glob)**/.stylelintrc*' ':(glob)**/.config/stylelintrc*' ':(glob)**/stylelint.config.*' | grep -q .") || exec_ok("git grep -qG --no-recurse-submodules --untracked '\"stylelint\": *{' -- '*package.json'")
+  run: stylelint {{files}}
+
+== shell ==
+
+shellcheck
+  files: glob **/*.sh **/*.bash | types sh bash
+  run: shellcheck {{files}}
+shfmt
+  files: glob **/*.sh **/*.bash **/*.mksh **/*.bats **/*.zsh | types sh bash zsh
+  run: shfmt -d --apply-ignore {{ files }}
+
+== ruby ==
+
+bundle_audit
+  files: glob **/Gemfile.lock
+  run: bundle-audit check {{files}}
+fasterer
+  files: types ruby
+  run: fasterer {{files}}
+reek
+  files: types ruby
+  run: reek {{files}}
+sorbet
+  files: types ruby
+  run: srb tc {{files}}
+brakeman
+  files: types ruby
+  when: exec_ok("git ls-files --cached --others --exclude-standard -- ':(glob)app/**' | grep -q .")
+  run: brakeman -q -w2
+rubocop
+  files: glob **/*.rb **/*.arb **/*.axlsx **/*.builder **/*.gemfile **/*.gemspec **/*.jb **/*.jbuilder **/*.mspec **/*.opal **/*.pluginspec **/*.podspec **/*.rabl **/*.rake **/*.rbw **/*.ru **/*.ruby **/*.schema **/*.spec **/*.thor **/.irbrc **/.pryrc **/.simplecov **/buildfile **/Appraisals **/Berksfile **/Brewfile **/Buildfile **/Capfile **/Dangerfile **/Deliverfile **/Fastfile **/*Fastfile **/Gemfile **/Guardfile **/Jarfile **/Mavenfile **/Podfile **/Puppetfile **/Rakefile **/rakefile **/Schemafile **/Snapfile **/Steepfile **/Thorfile **/Vagrantfile
+  exclude: node_modules/**/* tmp/**/* vendor/**/* .git/**/* **/*.schema **/*.spec **/Brewfile
+  run: rubocop --force-exclusion {{files}}
+
+== herb ==
+
+herb_lint
+  files: glob **/*.herb **/*.html.herb **/*.html **/*.rhtml **/*.html.erb **/*.html+*.erb **/*.turbo_stream.erb
+  when: exec_ok("git ls-files --cached --others --exclude-standard -- ':(glob)**/.herb.yml' ':(glob)**/Gemfile' | grep -q .")
+  run: herb-lint {{files}}
+
+== python ==
+
+ruff
+  files: types python
+  run: ruff check --force-exclude {{files}}
+ty
+  files: glob **/*.py **/*.pyi
+  run: ty check {{files}}
+ruff_format
+  files: types python
+  run: ruff format --quiet --force-exclude --diff {{files}}
+uv_lock
+  files: glob **/pyproject.toml **/uv.toml **/uv.lock
+  run: uv lock --check
+
+== go ==
+
+golangci_lint
+  files: glob **/*.go
+  run: golangci-lint run --fix=false ./...
+gomod_tidy
+  files: glob **/*.go **/go.mod **/go.sum
+  run: go mod tidy -diff
+golangci_lint_fmt
+  files: glob **/*.go
+  run: golangci-lint fmt --diff {{files}}
+
+== rust ==
+
+cargo_clippy
+  files: glob **/*.rs
+  run: cargo clippy --manifest-path {{workspace_indicator}} --quiet
+cargo_deny
+  files: glob **/Cargo.toml **/Cargo.lock **/deny.toml **/.deny.toml **/deny.exceptions.toml **/.deny.exceptions.toml
+  when: exec_ok("git ls-files --cached --others --exclude-standard -- ':(glob)**/deny.toml' ':(glob)**/.deny.toml' | grep -q .")
+  run: cargo-deny --locked --workspace check
+cargo_fmt
+  files: glob **/*.rs **/rustfmt.toml **/.rustfmt.toml
+  run: cargo fmt --check --manifest-path {{workspace_indicator}}
+
+== elixir ==
+
+mix_compile
+  files: glob **/*.ex
+  exclude: deps/**/*
+  run: mix compile --warnings-as-errors --strict-errors {{files}}
+mix_fmt
+  files: glob **/*.ex **/*.exs
+  exclude: deps/**/*
+  run: mix format --check-formatted {{files}}
+
+== php ==
+
+php_cs
+  files: glob **/*.php
+  run: phpcs {{files}}
+phpstan
+  files: glob **/*.php
+  run: phpstan analyse --no-progress {{files}}
+
+== java ==
+
+google_java_format
+  files: glob **/*.java
+  run: google-java-format --dry-run --set-exit-if-changed {{files}}
+
+== kotlin ==
+
+detekt
+  files: glob **/*.kt **/*.kts
+  run: set -- {{ files }}
+       input=
+       for f; do input="${input:+$input,}$f"; done
+       if [ -f detekt.yml ]; then
+       set -- --config detekt.yml --build-upon-default-config
+       elif [ -f config/detekt/detekt.yml ]; then
+       set -- --config config/detekt/detekt.yml --build-upon-default-config
+       else
+       set --
+       fi
+       if command -v detekt-cli >/dev/null 2>&1; then
+       exec detekt-cli --input "$input" "$@"
+       fi
+       exec detekt --input "$input" "$@"
+ktlint
+  files: glob **/*.kt
+  run: ktlint {{files}}
+
+== swift ==
+
+swiftlint
+  files: glob **/*.swift
+  run: swiftlint lint {{files}}
+
+== dotnet ==
+
+dotnet_format
+  files: glob **/*.cs **/*.vb
+  run: dotnet format --verify-no-changes --include {{files}}
+
+== c-cpp ==
+
+clang_format
+  files: glob **/*.c **/*.h **/*.cpp **/*.hpp **/*.cc **/*.hh **/*.cxx **/*.hxx
+  run: clang-format --dry-run -Werror {{files}}
+cmake_format
+  files: glob **/CMakeLists.txt **/*.cmake
+  run: cmake-format --check {{files}}
+cpp_lint
+  files: glob **/*.c **/*.h **/*.cpp **/*.hpp **/*.cc **/*.hh **/*.cxx **/*.hxx
+  run: cpplint {{files}}
+cppcheck
+  files: glob **/*.c **/*.h **/*.cpp **/*.hpp **/*.cc **/*.hh **/*.cxx **/*.hxx
+  run: cppcheck --error-exitcode=1 --quiet --enable=warning,style,performance,portability --inline-suppr --suppress=missingIncludeSystem --template={file}:{line}:{column}: {severity}: {message} [{id}] {{files}}
+
+== bazel ==
+
+buildifier_format
+  files: glob **/BUILD **/BUILD.bazel WORKSPACE WORKSPACE.bazel MODULE.bazel **/*.bzl **/*.star **/*.sky
+  run: buildifier -mode=check {{files}}
+buildifier_lint
+  files: glob **/BUILD **/BUILD.bazel WORKSPACE WORKSPACE.bazel MODULE.bazel **/*.bzl **/*.star **/*.sky
+  run: buildifier -mode=check -lint=warn {{files}}
+
+== lua ==
+
+selene
+  files: types lua
+  run: selene {{files}}
+stylua
+  files: types lua
+  run: stylua --check {{files}}
+
+== nix ==
+
+deadnix
+  files: glob **/*.nix
+  run: deadnix --fail {{files}}
+nixf_diagnose
+  files: glob **/*.nix
+  run: nixf-diagnose {{files}}
+nix_fmt
+  files: glob **/*.nix
+  run: nixfmt --check {{ files }}
+
+== clojure ==
+
+clj_kondo
+  files: glob **/*.clj **/*.cljs **/*.cljc **/*.edn **/*.bb
+  run: clj-kondo --parallel --config {:output {:linter-name true, :summary false}} --lint {{files}}
+cljstyle
+  files: glob **/*.clj **/*.cljs **/*.cljc **/*.cljx
+  run: cljstyle --no-color check {{files}}
+
+== snakemake ==
+
+snakefmt
+  files: glob **/Snakefile **/*.smk **/*.snakefile
+  run: snakefmt --check {{files}}
+snakemake
+  files: glob **/Snakefile **/*.smk
+  run: snakemake --lint --snakefile {{workspace_indicator}}
+
+== sql ==
+
+sql_fluff
+  files: glob **/*.sql
+  when: exec_ok("git ls-files --cached --others --exclude-standard -- ':(glob)**/.sqlfluff' | grep -q .") || exec_ok("git grep -qG --no-recurse-submodules --untracked '^[[].*sqlfluff' -- '*pyproject.toml' '*setup.cfg' '*tox.ini' '*pep8.ini'")
+  run: sqlfluff lint {{files}}
+
+== xml ==
+
+xmllint
+  files: glob **/*.xml
+  run: xmllint --noout {{files}}
+
+== protobuf ==
+
+buf_format
+  files: glob **/*.proto
+  run: buf format {{workspace}} --diff --exit-code
+buf_lint
+  files: glob **/*.proto
+  run: buf lint {{workspace}}
+
+== toml ==
+
+tombi
+  files: glob **/*.toml
+  run: tombi lint --quiet {{files}}
+tombi_format
+  files: glob **/*.toml
+  exclude: **/*.lock **/*-lock.{json,yaml,yml} **/*.lock.{json,yaml,yml} **/npm-shrinkwrap.json **/pnpm-lock.*.yaml **/.pnp.cjs **/pylock.toml **/pylock.*.toml **/aqua-checksums.json **/PklProject.deps.json **/*.resolved mise.toml mise.*.toml .mise.toml .mise.*.toml mise/config.toml mise/config.*.toml .mise/config.toml .mise/config.*.toml .config/mise.toml .config/mise.*.toml .config/mise/config.toml .config/mise/config.*.toml .config/mise/mise.toml .config/mise/mise.*.toml .config/mise/conf.d/*.toml **/Cargo.toml
+  when: !exec_ok("test . -ef \"${MISE_CONFIG_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/mise}\"")
+  run: tombi format --quiet --check --diff {{files}}
+
+== yaml ==
+
+ryl
+  files: types yaml
+  exclude: **/*.lock **/*-lock.{json,yaml,yml} **/*.lock.{json,yaml,yml} **/npm-shrinkwrap.json **/pnpm-lock.*.yaml **/.pnp.cjs **/pylock.toml **/pylock.*.toml **/aqua-checksums.json **/PklProject.deps.json **/*.resolved
+  run: status=0
+       output=$(ryl check  {{files}} 2>&1) || status=$?
+       case $output in
+       *"error: no configuration found"*) ryl check  --config-data '[lint.rules]
+       anchors = "enable"
+       key-duplicates = "enable"
+       [lint.rules.octal-values]
+       forbid-implicit-octal = true
+       [lint.rules.truthy]
+       # The key `on` of a workflow is not a boolean.
+       check-keys = false' {{files}} ;;
+       *) printf '%s\n' "$output" >&2; exit "$status" ;;
+       esac
+ryl_markdown
+  files: types markdown
+  run: status=0
+       output=$(ryl check --markdown {{files}} 2>&1) || status=$?
+       case $output in
+       *"error: no configuration found"*) ryl check --markdown --config-data '[lint.rules]
+       anchors = "enable"
+       key-duplicates = "enable"
+       [lint.rules.octal-values]
+       forbid-implicit-octal = true
+       [lint.rules.truthy]
+       # The key `on` of a workflow is not a boolean.
+       check-keys = false' {{files}} ;;
+       *) printf '%s\n' "$output" >&2; exit "$status" ;;
+       esac
+ryl_format
+  files: types yaml
+  exclude: **/*.lock **/*-lock.{json,yaml,yml} **/*.lock.{json,yaml,yml} **/npm-shrinkwrap.json **/pnpm-lock.*.yaml **/.pnp.cjs **/pylock.toml **/pylock.*.toml **/aqua-checksums.json **/PklProject.deps.json **/*.resolved
+  run: ryl format --check {{files}}
+ryl_markdown_format
+  files: types markdown
+  run: ryl format --check --markdown {{files}}
+
+== markdown ==
+
+rumdl
+  files: glob **/*.md **/*.markdown
+  run: case $(rumdl config file 2>&1) in
+       "No configuration file found"*) set -- --disable MD013 ;;
+       *) set -- ;;
+       esac
+       rumdl check  "$@" {{files}}
+
+== prose ==
+
+harper
+  files: glob **/*.md **/*.markdown
+  when: exec_ok("git ls-files --cached --others --exclude-standard -- ':(glob).harper-dictionary.txt' | grep -q .")
+  run: harper-cli lint --user-dict-path .harper-dictionary.txt {{files}}
+vale
+  files: types text
+  when: exec_ok("git ls-files --cached --others --exclude-standard -- ':(glob).vale.ini' ':(glob)_vale.ini' ':(glob)vale.ini' | grep -q .")
+  run: vale sync && vale {{ files }}
+
+== file-names ==
+
+ls_lint
+  files: glob **/*
+  when: exec_ok("git ls-files --cached --others --exclude-standard -- ':(glob).ls-lint.yml' | grep -q .")
+  run: ls-lint
+
+== links ==
+
+check_vcs_permalinks
+  files: types text
+  run: hk util check-vcs-permalinks -- {{files}}
+lychee [!]
+  files: types text
+  exclude: **/*.lock **/*-lock.{json,yaml,yml} **/*.lock.{json,yaml,yml} **/npm-shrinkwrap.json **/pnpm-lock.*.yaml **/.pnp.cjs **/pylock.toml **/pylock.*.toml **/aqua-checksums.json **/PklProject.deps.json **/*.resolved **/*.lock.hcl **/*.lockfile **/cabal.project.freeze **/gems.locked **/go.sum **/go.work.sum
+  when: !(exec_ok("git ls-files --cached --others --exclude-standard -- ':(glob)flint.toml' | grep -q .") && exec_ok("git ls-files --cached --others --exclude-standard -- ':(glob)lychee.toml' | grep -q ."))
+  run: lychee --no-progress {{files}}
+lychee_extended
+  files: types text
+  exclude: **/*.lock **/*-lock.{json,yaml,yml} **/*.lock.{json,yaml,yml} **/npm-shrinkwrap.json **/pnpm-lock.*.yaml **/.pnp.cjs **/pylock.toml **/pylock.*.toml **/aqua-checksums.json **/PklProject.deps.json **/*.resolved **/*.lock.hcl **/*.lockfile **/cabal.project.freeze **/gems.locked **/go.sum **/go.work.sum
+  when: exec_ok("git ls-files --cached --others --exclude-standard -- ':(glob)flint.toml' | grep -q .") && exec_ok("git ls-files --cached --others --exclude-standard -- ':(glob)lychee.toml' | grep -q .")
+  run: flint checker lychee --files-from -
+
+== typst ==
+
+tinymist
+  files: glob **/*.typ
+  run: code=0
+       for f in {{ files }}; do
+         tinymist lint "$f" || code=$?
+       done
+       exit "$code"
+typstyle
+  files: glob **/*.typ
+  run: typstyle --diff {{files}}
+
+== asciidoc ==
+
+asciidoctor
+  files: types asciidoc
+  run: asciidoctor --failure-level=WARNING --out-file=/dev/null {{files}}
+
+== rst ==
+
+rstcheck
+  files: glob **/*.rst
+  run: rstcheck {{files}}
+
+== dotenv ==
+
+dotenv_linter
+  files: glob **/.env **/.env.* **/*.env
+  run: dotenv-linter check --skip-updates {{files}}
+
+== just ==
+
+just_format
+  files: glob **/justfile **/*.just
+  run: xargs -d'
+       ' -I {} -- just --fmt --unstable --justfile {}
+
+== mise ==
+
+mise
+  files: glob mise.toml mise.*.toml .mise.toml .mise.*.toml mise/config.toml mise/config.*.toml .mise/config.toml .mise/config.*.toml .config/mise.toml .config/mise.*.toml .config/mise/config.toml .config/mise/config.*.toml .config/mise/mise.toml .config/mise/mise.*.toml .config/mise/conf.d/*.toml
+  run: hk util format-diff {{files}} -- mise fmt --stdin
+mise_config_dir
+  files: glob config.toml config.*.toml conf.d/*.toml conf.d/*/mise.toml conf.d/*/mise.*.toml
+  exclude: conf.d/*/[!m]*.toml conf.d/*/m[!i]*.toml conf.d/*/mi[!s]*.toml conf.d/*/mis[!e]*.toml conf.d/*/mise[!.]*.toml
+  when: exec_ok("test . -ef \"${MISE_CONFIG_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/mise}\"")
+  run: hk util format-diff {{files}} -- mise fmt --stdin
+
+== aqua ==
+
+aqua_update_checksum
+  files: glob {aqua,.aqua}.{yml,yaml} {aqua,.aqua}/**/*.{yml,yaml} aqua-checksums.json {aqua,.aqua}/aqua-checksums.json
+  run: aqua update-checksum --prune
+
+== github-actions ==
+
+arbitre
+  files: glob .github/workflows/*.y*ml .github/actions/**/action.y*ml .github/dependabot.y*ml
+  run: arbitre --format sarif {{files}}
+ghalint_action
+  files: glob **/action.*, types yaml
+  run: ghalint run-action {{files}}
+ghalint_workflow
+  files: glob .github/workflows/*, types yaml
+  run: ghalint run
+zizmor
+  files: glob .github/workflows/*.yml .github/workflows/*.yaml .github/dependabot.yml **/action.yml **/action.yaml
+  run: zizmor --no-progress {{files}}
+gh_actions_lock
+  files: glob .github/workflows/*.y*ml .github/workflows/actions.lock .github/actions/**/action.y*ml
+  when: exec_ok("git ls-files --cached --others --exclude-standard -- ':(glob).github/workflows/*.yml' ':(glob).github/workflows/*.yaml' | grep -q .")
+  run: gh-actions-lock --verify-local
+
+== terraform ==
+
+packer_fmt
+  files: glob **/*.pkr.hcl **/*.pkrvars.hcl
+  run: packer fmt -check {{files}}
+terraform
+  files: glob **/*.tf **/*.tfvars **/*.tftest.hcl
+  run: terraform fmt -check {{files}}
+tf_lint
+  files: glob **/*.tf **/*.tfvars **/*.tofu
+  exclude: **/.terraform/**
+  run: for f in {{ files }}; do dirname "$f"; done | sort -u | { code=0; while IFS= read -r dir; do
+       tflint --chdir="$dir" || code=1
+       done; exit $code; }
+terraform_validate
+  files: glob **/*.tf **/*.tfvars **/*.tf.json **/*.tofu **/.terraform.lock.hcl
+  exclude: **/.terraform/**
+  when: exec_ok("git ls-files --cached --others --exclude-standard -- ':(glob)**/*.tf' ':(glob)**/*.tf.json' ':(glob)**/*.tofu' | grep -q .")
+  run: for f in {{ files }}; do dirname "$f"; done | sort -u | { code=0; while IFS= read -r dir; do
+       terraform -chdir="$dir" validate && continue
+       terraform -chdir="$dir" init -backend=false -input=false > /dev/null || { code=1; continue; }
+       terraform -chdir="$dir" validate || code=1
+       done; exit $code; }
+terragrunt_hcl_fmt
+  files: glob **/*.hcl
+  exclude: **/.terraform/** **/.terragrunt-cache/** **/.terraform.lock.hcl
+  when: exec_ok("git ls-files --cached --others --exclude-standard -- ':(glob)**/terragrunt.hcl' ':(glob)**/root.hcl' | grep -q .")
+  run: set --
+       for f in {{ files }}; do set -- "$@" "--filter=./$f"; done
+       if [ "$#" -eq 0 ]; then exit 0; fi
+       terragrunt hcl fmt --check --diff "$@"
+terragrunt_hcl_validate
+  files: glob **/*.hcl
+  exclude: **/.terraform/** **/.terragrunt-cache/** **/.terraform.lock.hcl
+  when: exec_ok("git ls-files --cached --others --exclude-standard -- ':(glob)**/terragrunt.hcl' ':(glob)**/root.hcl' | grep -q .")
+  run: set --
+       for f in {{ files }}; do
+       case "$f" in */*) d="./${f%/*}" ;; *) d="." ;; esac
+       set -- "$@" "--filter=$d" "--filter=reading=./$f"
+       done
+       if [ "$#" -eq 0 ]; then exit 0; fi
+       terragrunt hcl validate --show-config-path --log-level error "$@"
+
+== ansible ==
+
+ansible_lint
+  files: glob **/*.yml **/*.yaml
+  when: exec_ok("git ls-files --cached --others --exclude-standard -- ':(glob)**/ansible.cfg' ':(glob)**/.ansible-lint' ':(glob)**/.ansible-lint.yml' ':(glob)**/.ansible-lint.yaml' ':(glob)**/.config/ansible-lint.yml' ':(glob)**/.config/ansible-lint.yaml' | grep -q .")
+  run: ansible-lint {{files}}
+
+== docker ==
+
+hadolint
+  files: glob regex (^|[/\\])([Dd]ockerfile|[Cc]ontainerfile)[^/\\]*$|\.([Dd]ockerfile|[Cc]ontainerfile)$
+  exclude: **/*.md **/*.dockerignore
+  run: hadolint {{files}}
+droast
+  files: glob **/Dockerfile **/Dockerfile.* **/*.Dockerfile **/*.dockerfile **/Containerfile **/Containerfile.*
+  exclude: **/*.md **/*.dockerignore
+  run: droast {{files}}
+dclint
+  files: glob **/compose*.yml **/compose*.yaml **/docker-compose*.yml **/docker-compose*.yaml
+  run: dclint {{files}}
+
+== kubernetes ==
+
+kube_linter
+  files: glob **/k8s/**/*.yaml **/k8s/**/*.yml **/kubernetes/**/*.yaml **/kubernetes/**/*.yml **/manifests/**/*.yaml **/manifests/**/*.yml **/deploy/**/*.yaml **/deploy/**/*.yml **/deployments/**/*.yaml **/deployments/**/*.yml
+  exclude: **/templates/** **/values.yaml **/values.yml **/values-*.yaml **/values-*.yml **/kustomization.yaml **/kustomization.yml
+  run: kube-linter lint --fail-if-no-objects-found {{files}}
+kubeconform
+  files: glob **/k8s/**/*.yaml **/k8s/**/*.yml **/kubernetes/**/*.yaml **/kubernetes/**/*.yml **/manifests/**/*.yaml **/manifests/**/*.yml **/deploy/**/*.yaml **/deploy/**/*.yml **/deployments/**/*.yaml **/deployments/**/*.yml
+  exclude: **/templates/** **/values.yaml **/values.yml **/kustomization.yaml **/kustomization.yml
+  run: kubeconform -summary -strict -ignore-missing-schemas {{files}}
+
+== openapi ==
+
+spectral
+  files: glob **/*openapi*.yaml **/*openapi*.yml **/*openapi*.json **/*swagger*.yaml **/*swagger*.yml **/*swagger*.json **/*asyncapi*.yaml **/*asyncapi*.yml **/*asyncapi*.json **/*arazzo*.yaml **/*arazzo*.yml **/*arazzo*.json
+  run: set -- {{ files }}
+       ruleset=
+       for r in .spectral.yaml .spectral.yml .spectral.json .spectral.js spectral.yaml spectral.yml spectral.json spectral.js; do
+       if [ -f "$r" ]; then ruleset=$r; break; fi
+       done
+       tmp=$(mktemp -d "${TMPDIR:-/tmp}/hk.XXXXXX") || exit 2
+       trap 'rm -rf "$tmp"' EXIT
+       if [ -z "$ruleset" ]; then
+       echo 'extends: ["spectral:oas", "spectral:asyncapi", "spectral:arazzo"]' > "$tmp/ruleset.yaml"
+       set -- --ruleset "$tmp/ruleset.yaml" "$@"
+       fi
+       status=0
+       NODE_NO_WARNINGS=1 spectral lint --format text "$@" > "$tmp/out" 2>&1 || status=$?
+       sed -E \
+       -e 's/^(.+:[0-9]+:[0-9]+) (error|warning) ([^ ]+) "(.*)"$/\1: \2: \4 [\3]/' \
+       -e 's/^(.+:[0-9]+:[0-9]+) (information|hint) ([^ ]+) "(.*)"$/\1: note: \4 [\3]/' \
+       "$tmp/out"
+       exit $status
+vacuum
+  files: glob **/*openapi*.yaml **/*openapi*.yml **/*openapi*.json **/*swagger*.yaml **/*swagger*.yml **/*swagger*.json
+  run: vacuum lint {{files}}
+
+== commit-msg ==
+
+cocogitto_commit_msg [!]
+  files: (any)
+  run: sh -ec [ -f "$1" ] || { echo "$1 is not a file" >&2; exit 1; }
+       message=$(sed '/ -\{24\} >8 -\{24\}$/,$d' "$1" | git stripspace --strip-comments)
+       case $message in
+       'Merge '* | 'fixup! '* | 'squash! '* | 'amend! '* | 'Revert "'* | 'Reapply "'*) exit ;;
+       esac
+       dir=$(git rev-parse --absolute-git-dir)/COMMIT_EDITMSG.hk-cog
+       rm -rf "$dir"
+       mkdir "$dir"
+       trap 'rm -rf "$dir"' EXIT
+       env -i PATH="$PATH" GIT_CONFIG_NOSYSTEM=1 git init --quiet --template= "$dir"
+       printf '[user]\nname = hk\nemail = hk@example.com\n' >>"$dir/.git/config"
+       if [ -f cog.toml ]; then cp cog.toml "$dir"; fi
+       cd "$dir"
+       printf '%s\n' "$message" | env -u GIT_DIR -u GIT_WORK_TREE cog --quiet verify --file - sh {{commit_msg_file}}
+harper_commit_message
+  files: (any)
+  when: exec_ok("git ls-files --cached --others --exclude-standard -- ':(glob).harper-dictionary.txt' | grep -q .")
+  run: sh -ec [ -f "$1" ] || { echo "$1 is not a file" >&2; exit 1; }
+       message=$(sed '/ -\{24\} >8 -\{24\}$/,$d' "$1" | git stripspace --strip-comments)
+       case $message in
+       'Merge '* | 'fixup! '* | 'squash! '* | 'amend! '* | 'Revert "'* | 'Reapply "'*) exit ;;
+       esac
+       dir=$(git rev-parse --absolute-git-dir)/COMMIT_EDITMSG.hk-harper
+       rm -rf "$dir"
+       mkdir "$dir"
+       trap 'rm -rf "$dir"' EXIT
+       printf '%s\n' "$message" |
+         sed -E -e '1s/^[A-Za-z]+(\([^)]*\))?!?: *//' -e '/^([A-Za-z-]+-[Bb]y|Cc): /d' >"$dir/message.md"
+       harper-cli lint --ignore SentenceCapitalization --ignore Dashes \
+         --user-dict-path .harper-dictionary.txt "$dir/message.md" sh {{commit_msg_file}}

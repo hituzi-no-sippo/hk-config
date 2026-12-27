@@ -1,0 +1,266 @@
+/// The hk builtins that the presets are built from.
+module hk_config.builtins
+
+import "package://github.com/jdx/hk/releases/download/v2.19.0/hk@2.19.0#/Builtins.pkl"
+import "package://github.com/jdx/hk/releases/download/v2.19.0/hk@2.19.0#/Config.pkl"
+
+/// Every hk builtin by its name.
+///
+/// The four that look for secrets are changed (see [wrapped], [filesLast], and [anyFile]), and so are
+/// those in [generatedFileSteps].
+steps: Mapping<String, Config.Step> =
+  (
+    Builtins
+      .toMap()
+      .filter((_, value) -> value is Config.Step)
+      .mapValues((name, step) ->
+        if (generatedFileSteps.contains(name)) (step) { allow_generated = true } else step
+      )
+      + Map(
+        "betterleaks", betterleaks,
+        "detect_private_key", detectPrivateKey,
+        "kingfisher", kingfisher,
+        "trufflehog", trufflehog,
+      )
+  ).toMapping()
+
+/// The builtins that also check the files that `.gitattributes` marks `linguist-generated`.
+///
+/// It has builtins that the presets leave out too, because a repository can add them.
+///
+/// The presets turn on `skip_generated`. hk then also skips a step without `{{files}}` when every
+/// changed file is generated, such as `no_commit_to_branch`.
+///
+/// hk sets `allow_generated` itself in the steps that look for secrets and in `check_added_large_files`.
+local generatedFileSteps: List<String> =
+  List(
+    // They check the repository or the names of the files, not what a tool wrote in them.
+    "check_case_conflict",
+    "check_merge_conflict",
+    "check_portable_filenames",
+    "check_symlinks",
+    "destroyed_symlinks",
+    "forbid_submodules",
+    "no_commit_to_branch",
+    // A lockfile is often marked as generated.
+    "aqua_update_checksum",
+    "bundle_audit",
+    "cargo_deny",
+    "gh_actions_lock",
+    "gomod_tidy",
+    "osv_scanner",
+    "renovate_deps",
+    "uv_lock",
+    // A generated workflow has the same access as one that a person wrote.
+    "arbitre",
+    "ghalint_action",
+    "ghalint_workflow",
+    "pinact",
+    "zizmor",
+    // They check the commit message, whatever files the commit has.
+    "check_conventional_commit",
+    "cocogitto_commit_msg",
+    "cspell_commit_message",
+    "harper_commit_message",
+  )
+
+/// The `types` of every file, for the steps that look for secrets.
+///
+/// hk takes a file that starts with `-----BEGIN `, such as a private key, for a binary file, so
+/// `List("text")` misses it. hk still leaves out the files that have a NUL byte in the first 8 KB, such as
+/// most images, because `allow_binary` is false.
+///
+/// Do not use `null` instead: hk runs a step without `types` and `glob` even when it has no file for the
+/// step, and then the tools fail.
+local anyFile: List<String> = List("text", "binary")
+
+/// The builtin `detect_private_key` for [anyFile], with its command changed by [filesLast].
+local detectPrivateKey: Config.Step = (Builtins.detect_private_key) {
+  types = anyFile
+  check {
+    command {
+      argv = filesLast(super.argv)
+    }
+  }
+}
+
+/// The command [argv] with the files last, after `--`.
+///
+/// Without `--`, a file with the name `--help` makes the tool succeed without a scan.
+local function filesLast(argv: List<String>): List<String> =
+  argv.filter((arg) -> !List("--", "{{files}}").contains(arg)) + List("--", "{{files}}")
+
+/// [step] for [anyFile], with its command changed by [shellCommand].
+///
+/// A step that scans the git index or the commits has no `types`, and must not get them.
+///
+/// Read the command as `super.argv`, right where it is changed. In hk's pkl evaluator, a `local` with
+/// `super.check.command.argv` does not see what a repository changes later, such as `extra_args`.
+local function wrapped(
+  step: Config.Step,
+  options: List<String>,
+  commitsScript: String,
+  script: String,
+): Config.Step = (step) {
+  types = if (super.types == null) null else anyFile
+  check {
+    command {
+      argv = shellCommand(super.argv, options, commitsScript, script)
+    }
+  }
+}
+
+/// The command [argv] with [options] added, which the shell script [script] gets as `"$@"`.
+///
+/// A command with files gets them from [filesLast].
+///
+/// With `scan = "commits"`, [checkRange] and then [commitsScript] run before [script]. The options of
+/// `trufflehog` for the range are left out, because its [commitsScript] adds them.
+local function shellCommand(
+  argv: List<String>,
+  options: List<String>,
+  commitsScript: String,
+  script: String,
+): List<String> =
+  if (argv.contains("{{files}}"))
+    List("sh", "-c", script, "sh") + filesLast(argv + options)
+  else if (argv.any((arg) -> arg.contains("{{to_ref}}")))
+    List(
+      "sh",
+      "-c",
+      List(checkRange, commitsScript, script).join("\n"),
+      "sh",
+      "{{from_ref}}",
+      "{{to_ref}}",
+      // Only a push has it.
+      "{{hook_stdin | default(value='')}}",
+    )
+      + argv.filter((arg) ->
+        !List("--since-commit", "{{from_ref}}", "--branch", "{{to_ref}}").contains(arg)
+      )
+      + options
+  else
+    List("sh", "-c", script, "sh") + argv + options
+
+/// Sets `from` and `to` to the ends of the range, and fails when the range would miss commits.
+///
+/// For a branch that the remote does not have, hk starts the range at the default branch of the remote.
+/// Without `origin/HEAD`, it takes the local `main` instead. The commits in `main` that are not pushed
+/// yet are then not in the range, but the push sends them.
+///
+/// A shallow clone, such as one that CI makes, can lack the start of the range and the commits after it.
+local checkRange: String =
+  #"""
+  from=$1 to=$2 pushed_refs=$3
+  shift 3
+  case $to in
+    # The push deletes a branch.
+    0000000000000000000000000000000000000000*) exit 0 ;;
+  esac
+  if [ -n "$pushed_refs" ]; then
+    case $(git rev-parse --symbolic-full-name "$from" 2>/dev/null) in
+      refs/heads/*)
+        echo "Cannot tell which commits the remote does not have yet: hk compares with the local branch $from." >&2
+        if git rev-parse --verify --quiet refs/remotes/origin/HEAD >/dev/null; then
+          echo "Set default_branch in hk.pkl to a branch of the remote, such as origin/$from." >&2
+        else
+          echo "Run this, and push again: git remote set-head origin -a" >&2
+        fi
+        exit 1
+        ;;
+    esac
+  fi
+  if [ "$(git rev-parse --is-shallow-repository)" = true ] &&
+    ! git merge-base "$from" "$to" >/dev/null 2>&1; then
+    echo "This shallow clone does not have every commit from $from to $to." >&2
+    echo "Fetch the whole history: git fetch --unshallow" >&2
+    exit 1
+  fi
+  """#
+
+/// The builtin `betterleaks`, in any `scan` mode, that logs only where each secret is.
+///
+/// `--redact` hides only the secret that it found. The rest of the line and the commit message can
+/// have another one, so this takes the other fields from the JSON. The last line of the JSON is a
+/// summary.
+local betterleaks: Config.Step =
+  wrapped(
+    Builtins.betterleaks,
+    List("--jsonl"),
+    "",
+    #"""
+    findings=$("$@")
+    status=$?
+    [ -n "$findings" ] || exit "$status"
+    printf '%s\n' "$findings" | jq -rR '
+      try (
+        fromjson.finding
+        | values
+        | "\(.location.path):\(.location.start_line): \(.rule_id)"
+          + if (.attributes["git.sha"] // "") != "" then " in the commit \(.attributes["git.sha"])" else "" end
+      ) catch "betterleaks wrote a line that is not a finding"
+    ' || exit 1
+    exit "$status"
+    """#,
+  )
+
+/// The builtin `kingfisher`, in any `scan` mode, with a hash in place of each secret in the log.
+///
+/// kingfisher takes about 14 seconds to compile its rules, and keeps them in a cache for the next run.
+/// It ignores a cache in a directory that others can replace. That includes `~/.cache` when the group
+/// can write to the home directory. `/var/tmp` is safe, because only the owner can replace a
+/// directory there, and it outlives a restart.
+/// `KF_RULE_CACHE_DIR` chooses another directory, such as one that CI keeps.
+local kingfisher: Config.Step =
+  wrapped(
+    Builtins.kingfisher,
+    List("--redact"),
+    "",
+    #"""
+    export KF_RULE_CACHE_DIR="${KF_RULE_CACHE_DIR:-/var/tmp/kingfisher-rule-cache-$(id -u)}"
+    exec "$@"
+    """#,
+  )
+
+/// The builtin `trufflehog`, in any `scan` mode, that logs only where each secret is.
+///
+/// trufflehog has no option that hides the values. Its JSON has one finding on each line, also when
+/// the secret has many lines, so this takes the other fields from it.
+/// `--github-actions` hides the values too, but it does not show the commit.
+///
+/// trufflehog scans a clone of the repository. There, `origin/main` is the local `main`, and a commit
+/// that no branch or tag has is missing. So this passes ids, and starts the range at a commit that `to`
+/// contains. Without such a commit, it scans the whole history. When `to` itself is missing, the step
+/// fails, because trufflehog cannot scan it.
+local trufflehog: Config.Step =
+  wrapped(
+    Builtins.trufflehog,
+    List("--json"),
+    #"""
+    commit=$(git rev-parse --verify --quiet "$to^{commit}") || {
+      echo "'$to' names no commit" >&2
+      exit 1
+    }
+    if from=$(git rev-parse --verify --quiet "$from^{commit}") &&
+      base=$(git merge-base "$from" "$commit"); then
+      set -- "$@" --since-commit "$base"
+    fi
+    # By default, trufflehog succeeds when it cannot read the commits.
+    set -- "$@" --branch "$commit" --fail-on-scan-errors
+    """#,
+    #"""
+    findings=$("$@")
+    status=$?
+    [ -n "$findings" ] || exit "$status"
+    printf '%s\n' "$findings" | jq -rR '
+      try (
+        fromjson
+        | (.SourceMetadata.Data | .Filesystem // .Git) as $at
+        | "\($at.file // "commit message"):\($at.line // 1): \(.DetectorName)"
+          + if $at.commit then " in the commit \($at.commit)" else "" end
+      ) catch "trufflehog wrote a line that is not a finding"
+    ' || exit 1
+    [ "$status" -ne 0 ] || exit 1
+    exit "$status"
+    """#,
+  )

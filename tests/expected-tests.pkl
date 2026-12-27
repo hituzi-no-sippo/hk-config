@@ -1,0 +1,53 @@
+/// Renders the tests that `hk test --list` must find.
+///
+/// `hk test` succeeds when it finds no test, so `run.sh` compares its list with this one.
+/// Fails when a group is not in `scope.pkl`, when a tested step has no tests, or when a step in
+/// `steps/` has the name of a builtin.
+module hk_config.tests.expected_tests
+
+import "../helpers.pkl"
+import "./scope.pkl"
+
+local groups: List<String> = scope.testedGroups + scope.untestedGroups
+
+local withoutTests: List<String> = scope.stepsWithoutTests.toMap().values.flatten()
+
+local errors: List<String> =
+  let (known = helpers.catalog.keys)
+  let (steps = scope.steps.toMap())
+    known
+      .filter((name) -> !groups.contains(name))
+      .toList()
+      .map((name) -> "scope.pkl does not list the group \(name)")
+      + groups
+        .filter((name) -> !known.contains(name))
+        .map((name) -> "scope.pkl lists the unknown group \(name)")
+      + groups
+        .filter((name) -> groups.count((other) -> other == name) > 1)
+        .distinct
+        .map((name) -> "scope.pkl lists the group \(name) more than once")
+      + steps
+        .filter((name, step) -> step.tests.isEmpty && !withoutTests.contains(name))
+        .keys
+        .toList()
+        .map((name) -> "The step \(name) has no tests")
+      + withoutTests
+        .filter((name) -> !(steps.getOrNull(name)?.tests?.isEmpty ?? false))
+        .map((name) -> "\(name) in stepsWithoutTests has tests, or is not a tested step")
+      + scope.ownSteps.keys
+        .toList()
+        .filter((name) -> helpers.builtins.containsKey(name))
+        .map((name) -> "hk has a builtin \(name): use it instead of the step in steps/")
+
+output {
+  text =
+    if (!errors.isEmpty)
+      throw(errors.join("\n"))
+    else
+      scope.steps
+        .toMap()
+        .entries
+        .flatMap((step) -> step.value.tests.keys.toList().map((test) -> "\(step.key) :: \(test)"))
+        .join("\n")
+        + "\n"
+}

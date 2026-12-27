@@ -1,0 +1,148 @@
+/// Steps for shuck (https://github.com/ewhauser/shuck), which hk does not ship as a builtin.
+///
+/// The presets do not have them, because they overlap `shellcheck` and `shfmt`.
+///
+/// The steps follow the `shuck` and `shuck_format` builtins proposed to hk
+/// (https://github.com/jdx/hk/discussions/1887).
+/// If hk adds them as builtins, replace these steps with `Builtins.shuck` and `Builtins.shuck_format`
+/// and delete this file.
+module hk_config.steps.shuck
+
+import "package://github.com/jdx/hk/releases/download/v2.19.0/hk@2.19.0#/builtins/test/helpers.pkl"
+import "package://github.com/jdx/hk/releases/download/v2.19.0/hk@2.19.0#/Config.pkl"
+
+/// shuck 0.2.13 fails on `@test` with a parse error, although its README lists `.bats` files.
+/// Their shebang can be bash, so the globs alone do not leave them out.
+local unsupported: List<String> = List("**/*.bats")
+
+local shellGlobs: List<String> =
+  List("**/*.sh", "**/*.bash", "**/*.zsh", "**/*.ksh", "**/*.dash", "**/*.mksh")
+
+/// Lints sh, bash, dash, ksh, mksh and zsh scripts, and the `run:` blocks of GitHub Actions
+/// workflows and composite actions.
+///
+/// shuck reads ShellCheck's `# shellcheck disable=` comments, and takes the rules from `.shuck.toml`
+/// or `shuck.toml`. Those files cannot leave out a file from the linter. Use the step's `exclude`, and
+/// keep the files that it already has: `(custom.shuck) { exclude = custom.shuck.exclude + List("a.sh") }`.
+shuck = new Config.Step {
+  batch = true
+  exclude = unsupported
+  match_any =
+    List(
+      new Config.FileSelector {
+        glob =
+          shellGlobs
+            + List(
+              ".github/workflows/*.yml",
+              ".github/workflows/*.yaml",
+              "**/action.yml",
+              "**/action.yaml",
+            )
+      },
+      new Config.FileSelector { types = List("sh", "bash", "zsh") },
+    )
+  // The default output prints `warning[C001]: message` / ` --> path:line:col`, the same shape as rustc's
+  diagnostic_format = "rustc"
+  check = new Config.CommandSpec {
+    command = new Config.Command { argv = List("shuck", "check", "{{files}}") }
+    effect = "read"
+  }
+  // `--fix` applies only safe fixes, and still exits non-zero when findings remain.
+  fix = new Config.CommandSpec {
+    command = new Config.Command { argv = List("shuck", "check", "--fix", "{{files}}") }
+    effect = "write"
+  }
+  tests {
+    local const testMaker = new helpers.TestMaker {
+      filename = "test.sh"
+    }
+    local const unused = "#!/bin/sh\nunused=value\necho hi\n"
+    local const good = "#!/bin/sh\necho hi\n"
+    // X002 (`==` in a POSIX test) is enabled by default and has a safe fix; C001 has none.
+    local const fixBefore = "#!/bin/sh\nx=1\nif [ \"$x\" == 1 ]; then echo y; fi\n"
+    local const fixAfter = "#!/bin/sh\nx=1\nif [ \"$x\" = 1 ]; then echo y; fi\n"
+    ["check bad file"] = testMaker.checkFail(unused, 1)
+    ["check good file"] = testMaker.checkPass(good)
+    ["check bad file reports diagnostics"] =
+      testMaker.checkDiagnostics(
+        unused,
+        1,
+        List(new Config.StepTestDiagnostic {
+          path = "test.sh"
+          line = 2
+          column = 1
+          severity = "warning"
+          rule = "C001"
+          message = "variable `unused` is assigned but never used"
+        }),
+      )
+    ["fix bad file"] = testMaker.fixPass(fixBefore, fixAfter)
+    ["fix good file"] = testMaker.fixPass(good, good)
+    ["fix file with no safe fix"] = testMaker.fixFail(unused, unused, 1)
+    local const extensionlessTestMaker = new helpers.TestMaker {
+      filename = "script"
+      files = List("script")
+    }
+    ["check extensionless shell script"] = extensionlessTestMaker.checkFail(unused, 1)
+    local const workflowTestMaker = new helpers.TestMaker {
+      filename = ".github/workflows/ci.yml"
+    }
+    ["check workflow run block"] =
+      workflowTestMaker.checkFail(
+        """
+        on: push
+        jobs:
+          test:
+            runs-on: ubuntu-latest
+            steps:
+              - run: |
+                  unused=value
+                  echo hi
+
+        """,
+        1,
+      )
+  }
+}
+
+/// Formats sh, bash, dash, ksh, mksh and zsh scripts with shuck.
+///
+/// Formatting options and `format.exclude` come from `.shuck.toml` or `shuck.toml`.
+/// The `run:` blocks of GitHub Actions are linted by [shuck] but are not formatted.
+shuck_format = new Config.Step {
+  batch = true
+  exclude = unsupported
+  match_any =
+    List(
+      new Config.FileSelector { glob = shellGlobs },
+      new Config.FileSelector { types = List("sh", "bash", "zsh") },
+    )
+  // `--diff` prints a unified diff with `a/` and `b/` headers and exits 1 when a file would change.
+  check_diff = new Config.CommandSpec {
+    command = new Config.Command {
+      argv = List("shuck", "format", "--force-exclude", "--diff", "{{files}}")
+    }
+    effect = "read"
+  }
+  fix = new Config.CommandSpec {
+    command = new Config.Command { argv = List("shuck", "format", "--force-exclude", "{{files}}") }
+    effect = "write"
+  }
+  tests {
+    local const testMaker = new helpers.TestMaker {
+      filename = "test.sh"
+      extra_files = new Mapping<String, String> {
+        [".shuck.toml"] = "[format]\nexclude = [\"excluded.sh\"]\n"
+      }
+    }
+    local const before = "foo(){\necho hi\n}\n"
+    local const after = "foo() {\n\techo hi\n}\n"
+    ["check bad file"] = testMaker.checkFail(before, 1)
+    ["check good file"] = testMaker.checkPass(after)
+    ["diff bad file"] = testMaker.diffPass(before, after)
+    ["fix bad file"] = testMaker.fixPass(before, after)
+    ["fix good file"] = testMaker.fixPass(after, after)
+    ["check respects config exclude"] = testMaker.withFilename("excluded.sh").checkPass(before)
+    ["fix respects config exclude"] = testMaker.withFilename("excluded.sh").fixPass(before, before)
+  }
+}

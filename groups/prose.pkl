@@ -1,0 +1,32 @@
+amends "../group.pkl"
+
+import "package://github.com/jdx/hk/releases/download/v2.19.0/hk@2.19.0#/Config.pkl"
+
+import "../builtins.pkl"
+
+customSteps {
+  ["harper"] = (builtins.steps["harper"]) {
+    // harper reads only English, so a repository turns it on with its own dictionary,
+    // which has one word on each line.
+    step_condition = module.hasFile(List(".harper-dictionary.txt"))
+    types = null
+    glob = List("**/*.md", "**/*.markdown")
+    check = new Config.CommandSpec {
+      command = "harper-cli lint --user-dict-path .harper-dictionary.txt {{files}}"
+      effect = "read"
+    }
+    tests {
+      ["check word in the dictionary"] {
+        write {
+          ["foo.md"] = "We use pklr."
+          [".harper-dictionary.txt"] = "pklr\n"
+        }
+        files = List("foo.md")
+        tmpdir = true
+      }
+    }
+  }
+  ["vale"] = (builtins.steps["vale"]) {
+    step_condition = module.hasFile(List(".vale.ini", "_vale.ini", "vale.ini"))
+  }
+}

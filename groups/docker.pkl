@@ -1,0 +1,25 @@
+amends "../group.pkl"
+
+import "../builtins.pkl"
+
+/// Files that the globs match because of their names, such as `Dockerfile.md`.
+local notDockerfiles: List<String> = List("**/*.md", "**/*.dockerignore")
+
+customSteps {
+  ["hadolint"] = (builtins.steps["hadolint"]) {
+    exclude = notDockerfiles
+  }
+  ["droast"] = (builtins.steps["droast"]) {
+    exclude = notDockerfiles
+  }
+  // Do not fix: `dclint --fix` puts ports in quotes and `ryl_format` removes them,
+  // so `hk check` could fail after `hk fix`.
+  ["dclint"] = (builtins.steps["dclint"]) {
+    fix = null
+    tests =
+      builtins.steps["dclint"].tests
+        .toMap()
+        .filter((name, _) -> !name.startsWith("fix "))
+        .toMapping()
+  }
+}

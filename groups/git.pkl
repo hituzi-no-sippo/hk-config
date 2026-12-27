@@ -1,0 +1,32 @@
+amends "../group.pkl"
+
+import "package://github.com/jdx/hk/releases/download/v2.19.0/hk@2.19.0#/Config.pkl"
+
+import "../builtins.pkl"
+
+builtinNames =
+  List(
+    "check_added_large_files",
+    "check_case_conflict",
+    "check_portable_filenames",
+    "check_symlinks",
+    "destroyed_symlinks",
+  )
+
+customSteps {
+  ["check_merge_conflict"] = (builtins.steps["check_merge_conflict"]) {
+    // A line of seven `=` underlines a heading there, but the step takes it for a conflict marker.
+    exclude = List("**/*.md", "**/*.markdown", "**/*.mdx", "**/*.rst")
+  }
+  ["no_commit_to_branch"] = (builtins.steps["no_commit_to_branch"]) {
+    // Allow the commit that ends a merge with conflicts. `git merge` itself does not run `pre-commit`.
+    check = new Config.CommandSpec {
+      command =
+        "git rev-parse --quiet --verify MERGE_HEAD >/dev/null || hk util no-commit-to-branch"
+      // Without this, `hk run pre-commit --safe` refuses to run.
+      effect = "read"
+    }
+  }
+  // `helpers.pkl` keeps it out of every hook but `pre-push`.
+  ["signed_commits"] = import("../steps/signed_commits.pkl").signed_commits
+}

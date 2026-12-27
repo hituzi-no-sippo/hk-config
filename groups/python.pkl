@@ -1,0 +1,28 @@
+amends "../group.pkl"
+
+import "../builtins.pkl"
+
+builtinNames = List("ruff", "ty")
+
+customSteps {
+  // Format after the linter, because its fix can leave code that is not formatted.
+  ["ruff_format"] = (builtins.steps["ruff_format"]) {
+    depends = List("ruff")
+  }
+  ["uv_lock"] = (builtins.steps["uv_lock"]) {
+    tests {
+      // hk's test expects `revision = 3`, but newer versions of uv write the lockfile with 5:
+      // https://github.com/astral-sh/uv/pull/22044
+      // Remove this when hk's test passes with the version in `imports/python.yaml`.
+      ["fix stale lockfile"] {
+        expect {
+          files {
+            ["uv.lock"] =
+              builtins.steps["uv_lock"].tests["fix stale lockfile"].expect.files["uv.lock"]
+                .replaceFirst("revision = 3", "revision = 5")
+          }
+        }
+      }
+    }
+  }
+}

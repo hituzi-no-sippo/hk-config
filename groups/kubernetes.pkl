@@ -1,0 +1,3 @@
+amends "../group.pkl"
+
+builtinNames = List("kube_linter", "kubeconform")

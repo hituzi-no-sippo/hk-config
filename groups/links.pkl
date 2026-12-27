@@ -1,0 +1,53 @@
+amends "../group.pkl"
+
+import "../builtins.pkl"
+
+builtinNames = List("check_vcs_permalinks")
+
+/// A repository with both files runs lychee through flint, which knows the links of a pull request.
+///
+/// `lychee.toml` alone is not the sign, because lychee without flint reads it too.
+/// flint fails without `lychee.toml`, and `flint.toml` can be there for other linters of flint.
+local usesFlint: String =
+  "\(module.hasFile(List("flint.toml"))) && \(module.hasFile(List("lychee.toml")))"
+
+/// Files that tools write, which can have hundreds of links to registries.
+local generatedFiles: List<String> =
+  module.lockfiles
+    + List(
+      "**/*.lock.hcl",
+      "**/*.lockfile",
+      "**/cabal.project.freeze",
+      "**/gems.locked",
+      "**/go.sum",
+      "**/go.work.sum",
+    )
+
+customSteps {
+  ["lychee"] = (builtins.steps["lychee"]) {
+    step_condition = "!(\(usesFlint))"
+    exclude = generatedFiles
+    tests {
+      ["check broken local link"] {
+        write {
+          ["a.md"] = "[b](b.md)\n"
+        }
+        tmpdir = true
+        expect {
+          code = 2
+        }
+      }
+      ["check good local link"] {
+        write {
+          ["a.md"] = "[b](b.md)\n"
+          ["b.md"] = "# B\n"
+        }
+        tmpdir = true
+      }
+    }
+  }
+  ["lychee_extended"] = (builtins.steps["lychee_extended"]) {
+    step_condition = usesFlint
+    exclude = generatedFiles
+  }
+}

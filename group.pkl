@@ -1,0 +1,77 @@
+/// The template of the files in `groups/`. Each file holds the steps of one language or role.
+module hk_config.group
+
+import "package://github.com/jdx/hk/releases/download/v2.19.0/hk@2.19.0#/Config.pkl"
+
+import "./builtins.pkl"
+
+/// The hk builtins that run with hk's own settings.
+builtinNames: List<String>(isDistinct) = List()
+
+/// The steps that change a builtin's settings, or that hk does not ship.
+///
+/// To change a builtin, import `../builtins.pkl` in the group's file and write
+/// `["shfmt"] = (builtins.steps["shfmt"]) { ... }`.
+///
+/// Do not amend [steps] instead: in hk's pkl evaluator, the amended step loses its commands and
+/// does nothing, and the other steps move to the `ungrouped` group. The pkl CLI does not show this.
+customSteps: Mapping<String, Config.Step> = new {}
+
+/// A `step_condition` that is true when the repository has a file that matches one of [patterns].
+///
+/// Call it as `module.hasFile`: the pkl CLI does not find an inherited method without `module`.
+/// The patterns are git's `glob` pathspecs from the root of the repository, such as `**/deny.toml`.
+/// Files that git does not track yet count too, but ignored files do not.
+function hasFile(patterns: List<String>): String =
+  let (pathspecs = patterns.map((pattern) -> "':(glob)\(pattern)'").join(" "))
+    #"exec_ok("git ls-files --cached --others --exclude-standard -- \#(pathspecs) | grep -q .")"#
+
+/// The lockfiles that a formatter or a linter could change or report.
+///
+/// Leave them out, because the tool that writes them would write them back in its own format.
+lockfiles: List<String> =
+  List(
+    "**/*.lock",
+    "**/*-lock.{json,yaml,yml}",
+    "**/*.lock.{json,yaml,yml}",
+    "**/npm-shrinkwrap.json",
+    // pnpm adds the name of the branch with `gitBranchLockfile`.
+    "**/pnpm-lock.*.yaml",
+    "**/.pnp.cjs",
+    "**/pylock.toml",
+    "**/pylock.*.toml",
+    "**/aqua-checksums.json",
+    "**/PklProject.deps.json",
+    // SwiftPM writes `Package.resolved`.
+    "**/*.resolved",
+  )
+
+/// Whether the repository is the directory of mise's global configuration, as a `step_condition`.
+isMiseConfigDir: String =
+  #"exec_ok("test . -ef \"${MISE_CONFIG_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/mise}\"")"#
+
+/// The builtin [name] with other commands for `check` and `fix`.
+///
+/// It has no `check_diff` and `check_list_files`, because they would run the builtin's own commands.
+function withCommands(name: String, checkCommand: String, fixCommand: String): Config.Step = (
+  builtins.steps[name]
+) {
+  check = new Config.CommandSpec {
+    command = checkCommand
+    effect = "read"
+  }
+  check_diff = null
+  check_after_diff = false
+  check_list_files = null
+  fix = new Config.CommandSpec {
+    command = fixCommand
+    effect = "write"
+  }
+  tests =
+    builtins.steps[name].tests.toMap().filter((test, _) -> !test.startsWith("diff ")).toMapping()
+}
+
+/// Every step of the group by its name.
+steps: Mapping<String, Config.Step> =
+  (builtinNames.toMap((name) -> name, (name) -> builtins.steps[name]) + customSteps.toMap())
+    .toMapping()

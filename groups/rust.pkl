@@ -1,0 +1,16 @@
+amends "../group.pkl"
+
+import "../builtins.pkl"
+
+builtinNames = List("cargo_clippy")
+
+customSteps {
+  ["cargo_deny"] = (builtins.steps["cargo_deny"]) {
+    // cargo-deny allows no license without a configuration.
+    step_condition = module.hasFile(List("**/deny.toml", "**/.deny.toml"))
+  }
+  // Format after the linter, because its fix can leave code that is not formatted.
+  ["cargo_fmt"] = (builtins.steps["cargo_fmt"]) {
+    depends = List("cargo_clippy")
+  }
+}

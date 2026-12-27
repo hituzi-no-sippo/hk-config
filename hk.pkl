@@ -1,0 +1,28 @@
+/// Dogfood the in-repo presets.
+amends "./presets.pkl"
+
+import "package://github.com/jdx/hk/releases/download/v2.19.0/hk@2.19.0#/Config.pkl"
+
+import "./helpers.pkl"
+
+/// The files that the presets are made of.
+local presetFiles: List<String> = List("*.pkl", "groups/*.pkl", "steps/*.pkl")
+
+steps = (helpers.preset(new {})) {
+  [helpers.mainGroup] {
+    steps {
+      ["hk_validate"] {
+        // Also validate when the presets change, because `hk.pkl` imports them.
+        glob = presetFiles
+      }
+      // Fail when `enabled-steps.txt` does not match the presets.
+      ["enabled_steps"] = new Config.Step {
+        glob = presetFiles + List("imports/*.yaml", "enabled-steps.txt")
+        check =
+          "expected=$(pkl eval enabled-steps.pkl) && printf '%s\\n' \"$expected\" | diff -u enabled-steps.txt -"
+        fix = "pkl eval enabled-steps.pkl --output-path enabled-steps.txt"
+        stage = "enabled-steps.txt"
+      }
+    }
+  }
+}

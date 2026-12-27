@@ -1,0 +1,115 @@
+/// Which steps of the presets `hk test` covers.
+module hk_config.tests.scope
+
+import "package://github.com/jdx/hk/releases/download/v2.19.0/hk@2.19.0#/Config.pkl"
+
+import "../helpers.pkl"
+
+/// The groups whose steps are tested with the versions of the tools in `imports/` and `mise.toml`.
+testedGroups: List<String> =
+  List(
+    "git",
+    "text",
+    "spelling",
+    "secrets",
+    "dependencies",
+    "shebang",
+    "hk",
+    "pkl",
+    "javascript",
+    "css",
+    "shell",
+    "ruby",
+    "python",
+    "toml",
+    "yaml",
+    "markdown",
+    "prose",
+    "file-names",
+    "links",
+    "github-actions",
+    "mise",
+    "aqua",
+    "docker",
+    "commit-msg",
+  )
+
+/// The groups that are not tested, because no repository of the owner uses the language.
+/// Move a group to [testedGroups] when a repository starts to use it.
+untestedGroups: List<String> =
+  List(
+    "astro",
+    "rust",
+    "go",
+    "nix",
+    "clojure",
+    "snakemake",
+    "rst",
+    "elixir",
+    "php",
+    "java",
+    "kotlin",
+    "swift",
+    "dotnet",
+    "c-cpp",
+    "bazel",
+    "lua",
+    "sql",
+    "xml",
+    "protobuf",
+    "typst",
+    "asciidoc",
+    "dotenv",
+    "just",
+    "terraform",
+    "ansible",
+    "herb",
+    // Its tests need the npm package `renovate`, which is large.
+    "renovate",
+    "kubernetes",
+    "openapi",
+    // The builtins that a new hk release added and that have no file in `groups/` yet.
+    "ungrouped",
+  )
+
+/// The steps of [testedGroups] that have no `tests`, by the reason.
+stepsWithoutTests: Mapping<String, List<String>> = new {
+  ["hk ships no tests for them, and the presets do not change them."] =
+    List("brakeman", "bundle_audit", "fasterer", "reek", "sorbet")
+  ["Tested by the `.bats` files."] =
+    List("hk_validate", "cocogitto_commit_msg", "harper_commit_message")
+}
+
+/// The steps that look for secrets in the pushed commits, as `pre-push` runs them.
+///
+/// The catalog has them as `check` runs them, on files.
+local commitScans: Map<String, Config.Step> =
+  let (
+    secrets = new Mapping<String, Config.Step | Config.Group> {
+      ["secrets"] = new Config.Group { steps = helpers.catalog["secrets"] }
+    }
+  )
+    helpers.hookSteps("pre-push", secrets)["secrets"].steps
+      .toMap()
+      .filter((_, step) -> step.requires_ref_range)
+      .mapKeys((name, _) -> "\(name)_commits")
+
+/// The mode of `betterleaks` that no hook of the presets uses, but that a repository can choose.
+local stagedScan: Map<String, Config.Step> =
+  Map("betterleaks_staged", (helpers.builtins["betterleaks"]) { scan = "staged" })
+
+/// The steps of every file in `steps/` by their names. The presets do not have all of them.
+ownSteps: Map<String, Config.Step> =
+  import*("../steps/*.pkl")
+    .toMap()
+    .values
+    .fold(Map(), (all, file) -> all + file.toMap().filter((_, value) -> value is Config.Step))
+
+/// Every step of [testedGroups], [commitScans], [stagedScan], and [ownSteps] by its name.
+steps: Mapping<String, Config.Step> =
+  helpers.catalog
+    .toMap()
+    .filter((group, _) -> testedGroups.contains(group))
+    .values
+    .fold(commitScans + stagedScan + ownSteps, (all, groupSteps) -> all + groupSteps.toMap())
+    .toMapping()

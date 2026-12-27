@@ -1,0 +1,120 @@
+/// Renders `enabled-steps.txt`, the list of the steps that the presets enable.
+///
+/// The list shows in a diff which builtins a new hk release adds.
+/// Update it with `hk fix --all --step enabled_steps`.
+module hk_config.enabled_steps
+
+import "package://github.com/jdx/hk/releases/download/v2.19.0/hk@2.19.0#/Config.pkl"
+
+import "./helpers.pkl"
+
+local typealias CommandLine = String | Config.Script | Config.Command | Config.CommandSpec
+
+local function commandText(command: CommandLine): String =
+  if (command is Config.CommandSpec)
+    commandText(command.command)
+  else if (command is Config.Command)
+    command.argv.join(" ")
+  else if (command is Config.Script)
+    command.other ?? command.linux ?? command.macos ?? command.windows ?? ""
+  else
+    command
+
+/// The commands of [step], without blank lines.
+local function commands(step: Config.Step): List<String> =
+  List(step.check, step.check_diff, step.check_list_files, step.fix)
+    .filterNonNull()
+    .map((command) -> commandText(command).split("\n").filter((line) -> !line.isBlank).join("\n"))
+
+local function patterns(value: String | List<String> | Regex): String =
+  if (value is Regex)
+    "regex \(value.pattern)"
+  else if (value is List)
+    value.join(" ")
+  else
+    value
+
+local function files(selector: Config.Step | Config.FileSelector): String =
+  let (
+    parts =
+      List(
+        if (selector.glob == null) null else "glob \(patterns(selector.glob))",
+        if (selector.types == null) null else "types \(selector.types.join(" "))",
+      ).filterNonNull()
+  )
+    if (parts.isEmpty) "(any)" else parts.join(", ")
+
+/// Whether [step] runs in every repository, whatever its languages are.
+///
+/// A condition that starts with `!` is true in most repositories.
+/// Every repository that uses the presets has `hk.pkl`, so steps for pkl files count too.
+local function runsEverywhere(step: Config.Step): Boolean =
+  let (globs = if (step.glob is List) step.glob else List(step.glob))
+    step.match_any == null
+      && (step.step_condition?.startsWith("!") ?? true)
+      && (step.glob == null || globs.any((glob) -> List("*", "**", "**/*").contains(glob)))
+      && (step.types == null || step.types.any((type) -> List("text", "pkl").contains(type)))
+
+/// Whether [step] runs a command other than hk itself and git.
+///
+/// `hk util <name> ... -- <command>` runs another command, but `-- {{files}}` only ends the options.
+local function needsTool(step: Config.Step): Boolean =
+  commands(step)
+    .any((command) ->
+      !(command.startsWith("hk ") || command.startsWith("git "))
+        || command.replaceAll("-- {{files}}", "").contains(" -- ")
+    )
+
+/// The text of the step [name].
+///
+/// `signed_commits` has no mark: it is a shell script that runs only git.
+local function entry(name: String, step: Config.Step): String =
+  let (
+    mark = if (runsEverywhere(step) && needsTool(step) && name != "signed_commits") " [!]" else ""
+  )
+  let (exclude = patterns(step.exclude))
+  let (excluded = if (exclude.isEmpty) "" else "\n  exclude: \(exclude)")
+  let (condition = if (step.step_condition == null) "" else "\n  when: \(step.step_condition)")
+    """
+    \(name)\(mark)
+      files: \((step.match_any ?? List(step)).map((selector) -> files(selector)).join(" | "))\(excluded)\(condition)
+      run: \((commands(step).firstOrNull ?? "(none)").replaceAll("\n", "\n       "))
+    """
+
+local header =
+  """
+  # The steps that the presets enable, by group.
+  # Generated from enabled-steps.pkl. Update it with `hk fix --all --step enabled_steps`.
+  #
+  # [!]: the step runs on every text file or on `hk.pkl`, and needs a tool other than hk and git,
+  # so every repository that uses the presets fails until it installs the tool.
+  """
+
+local function groupText(name: String, steps: Mapping<String, Config.Step>): String =
+  let (entries = steps.toMap().entries.map((step) -> entry(step.key, step.value)))
+    "== \(name) ==\n\n\(entries.join("\n"))"
+
+/// The names of the files at [paths], without the directory and the extension.
+local function fileNames(paths: Set<String>): List<String> =
+  paths.toList().map((path) -> path.split("/").last.split(".").first)
+
+/// What is wrong with the files in `groups/` and `imports/`.
+///
+/// Only the pkl CLI can check this: hk cannot expand a glob when it reads the presets by `hk:/git`.
+local fileErrors: List<String> =
+  let (groups = fileNames(import*("./groups/*.pkl").keys))
+  let (unused = groups.filter((name) -> !helpers.catalog.containsKey(name)))
+  let (tools = fileNames(read*("./imports/*.yaml").keys))
+  let (unknownTools = tools.filter((name) -> !groups.contains(name)))
+    unused.map((name) -> "helpers.pkl does not import groups/\(name).pkl")
+      + unknownTools.map((name) -> "imports/\(name).yaml has no groups/\(name).pkl")
+
+output {
+  text =
+    if (!fileErrors.isEmpty)
+      throw(fileErrors.join("\n"))
+    else
+      let (groups = helpers.catalog.toMap().filter((_, steps) -> !steps.isEmpty).entries)
+        (List(header) + groups.map((group) -> groupText(group.key, group.value))).join("\n\n")
+          + "\n"
+}

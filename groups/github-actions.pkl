@@ -1,0 +1,12 @@
+amends "../group.pkl"
+
+import "../builtins.pkl"
+
+builtinNames = List("arbitre", "ghalint_action", "ghalint_workflow", "zizmor")
+
+customSteps {
+  ["gh_actions_lock"] = (builtins.steps["gh_actions_lock"]) {
+    // gh-actions-lock fails in a repository that has only actions.
+    step_condition = module.hasFile(List(".github/workflows/*.yml", ".github/workflows/*.yaml"))
+  }
+}

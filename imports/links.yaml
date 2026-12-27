@@ -1,0 +1,4 @@
+---
+packages:
+  - name: lycheeverse/lychee@lychee-v0.24.2
+  - name: grafana/flint@v0.22.15

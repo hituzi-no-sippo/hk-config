@@ -1,0 +1,15 @@
+amends "../group.pkl"
+
+import "../builtins.pkl"
+
+builtinNames = List("tombi")
+
+customSteps {
+  ["tombi_format"] = (builtins.steps["tombi_format"]) {
+    // The steps `mise` and `mise_config_dir` format the files of mise.
+    step_condition = "!" + module.isMiseConfigDir
+    // In `Cargo.toml`, tombi writes inline tables on several lines, which only TOML 1.1 allows,
+    // even when `tombi.toml` sets `toml-version = "v1.0.0"`.
+    exclude = module.lockfiles + builtins.steps["mise"].glob + List("**/Cargo.toml")
+  }
+}

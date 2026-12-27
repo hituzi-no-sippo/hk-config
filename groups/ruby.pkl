@@ -1,0 +1,17 @@
+amends "../group.pkl"
+
+import "../builtins.pkl"
+
+builtinNames = List("bundle_audit", "fasterer", "reek", "sorbet")
+
+customSteps {
+  ["brakeman"] = (builtins.steps["brakeman"]) {
+    // brakeman fails when the root has no `app`, the directory of a Rails application.
+    step_condition = module.hasFile(List("app/**"))
+  }
+  ["rubocop"] = (builtins.steps["rubocop"]) {
+    // Repositories without Ruby have these files too: schemas in JSON, spec files of RPM,
+    // and the packages of Homebrew. The fix breaks JSON, because it changes the quotes.
+    exclude = builtins.steps["rubocop"].exclude + List("**/*.schema", "**/*.spec", "**/Brewfile")
+  }
+}

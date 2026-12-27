@@ -1,0 +1,50 @@
+amends "../group.pkl"
+
+import "../builtins.pkl"
+
+builtinNames =
+  List(
+    "byte_order_marker",
+    "keep_sorted",
+    "mixed_line_ending",
+    "newlines",
+  )
+
+/// The lockfiles, and the files in YAML and TOML. Many lockfiles are TOML too, such as `poetry.lock`.
+///
+/// The steps `ryl_format` and `tombi_format` format them, and know which text is a value.
+local lockfilesYamlAndToml: List<String> =
+  module.lockfiles + List("**/*.yaml", "**/*.yml", "**/*.toml")
+
+customSteps {
+  ["fix_smart_quotes"] = (builtins.steps["fix_smart_quotes"]) {
+    // A curly quote in a string would become `"`, which ends the string.
+    exclude = lockfilesYamlAndToml
+  }
+  ["trailing_whitespace"] = (builtins.steps["trailing_whitespace"]) {
+    // Leave out the files where a space or a tab at the end of a line has a meaning:
+    // a line break in Markdown, an empty column in a table, and an empty line in a patch.
+    // In YAML and TOML, it can be in a string of many lines.
+    exclude =
+      lockfilesYamlAndToml
+        + List(
+          "**/*.md",
+          "**/*.markdown",
+          "**/*.mdx",
+          "**/*.mdc",
+          "**/*.qmd",
+          "**/*.Rmd",
+          "**/*.csv",
+          "**/*.tsv",
+          "**/*.diff",
+          "**/*.patch",
+          "**/*.snap",
+        )
+  }
+  ["editorconfig_checker"] = (builtins.steps["editorconfig_checker"]) {
+    // In Markdown, the indent follows the list marker, which is three spaces after `1. `,
+    // and two spaces at the end of a line are a line break, which the fix would remove.
+    // The formatters of YAML and TOML do not read `.editorconfig`, so their own settings decide.
+    exclude = lockfilesYamlAndToml + List("**/*.md", "**/*.markdown", "**/*.mdx")
+  }
+}

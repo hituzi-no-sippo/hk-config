@@ -1,0 +1,5 @@
+---
+packages:
+  - name: hadolint/hadolint@v2.17.0
+  - name: immanuwell/dockerfile-roast@1.9.0
+  - name: zavoloklom/docker-compose-linter@v3.1.0

@@ -1,0 +1,18 @@
+amends "../group.pkl"
+
+/// Runs `rumdl check` with [options].
+///
+/// Without a configuration, MD013 (the length of a line) is off: Japanese text has no spaces to
+/// break a line at. With one at the root, the configuration decides.
+local function rumdl(options: String): String =
+  """
+  case $(rumdl config file 2>&1) in
+  "No configuration file found"*) set -- --disable MD013 ;;
+  *) set -- ;;
+  esac
+  rumdl check \(options) "$@" {{files}}
+  """
+
+customSteps {
+  ["rumdl"] = module.withCommands("rumdl", rumdl(""), rumdl("--fix"))
+}

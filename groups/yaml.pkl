@@ -1,0 +1,49 @@
+amends "../group.pkl"
+
+import "../builtins.pkl"
+
+/// The rules for a repository without a configuration of ryl, in TOML.
+///
+/// They find values that YAML readers understand differently. The layout is up to `ryl format`.
+local defaultRules: String =
+  """
+  [lint.rules]
+  anchors = "enable"
+  key-duplicates = "enable"
+  [lint.rules.octal-values]
+  forbid-implicit-octal = true
+  [lint.rules.truthy]
+  # The key `on` of a workflow is not a boolean.
+  check-keys = false
+  """
+
+/// Runs `ryl check` with [options], and again with [defaultRules] when ryl finds no configuration.
+///
+/// ryl looks for the configuration itself, because it also reads `pyproject.toml`, the directories
+/// above each file, and the user's configuration.
+/// When only some of the files have a configuration, [defaultRules] apply to all of them,
+/// so a repository should have its configuration at the root.
+local function ryl(options: String): String =
+  """
+  status=0
+  output=$(ryl check \(options) {{files}} 2>&1) || status=$?
+  case $output in
+  *"error: no configuration found"*) ryl check \(options) --config-data '\(defaultRules)' {{files}} ;;
+  *) printf '%s\\n' "$output" >&2; exit "$status" ;;
+  esac
+  """
+
+customSteps {
+  ["ryl"] = (module.withCommands("ryl", ryl(""), ryl("--fix"))) {
+    exclude = module.lockfiles
+  }
+  ["ryl_markdown"] = module.withCommands("ryl_markdown", ryl("--markdown"), ryl("--markdown --fix"))
+  // Format after the linters, because their fixes can leave YAML that is not formatted.
+  ["ryl_format"] = (builtins.steps["ryl_format"]) {
+    exclude = module.lockfiles
+    depends = List("ryl")
+  }
+  ["ryl_markdown_format"] = (builtins.steps["ryl_markdown_format"]) {
+    depends = List("rumdl", "ryl_markdown")
+  }
+}

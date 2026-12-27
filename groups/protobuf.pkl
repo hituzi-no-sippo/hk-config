@@ -1,0 +1,3 @@
+amends "../group.pkl"
+
+builtinNames = List("buf_format", "buf_lint")

@@ -1,0 +1,18 @@
+amends "../group.pkl"
+
+import "../builtins.pkl"
+
+customSteps {
+  ["mise"] = (builtins.steps["mise"]) {
+    // `mise fmt` also formats files that hk did not select, such as an ignored `mise.local.toml`.
+    // The commands of `mise_config_dir` format only the selected files.
+    check = builtins.steps["mise_config_dir"].check
+    check_diff = builtins.steps["mise_config_dir"].check_diff
+    fix = builtins.steps["mise_config_dir"].fix
+  }
+  ["mise_config_dir"] = (builtins.steps["mise_config_dir"]) {
+    // Other tools also have a `config.toml`, so run only in the repository that is the directory of
+    // mise's global configuration.
+    step_condition = module.isMiseConfigDir
+  }
+}

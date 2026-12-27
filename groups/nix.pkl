@@ -1,0 +1,12 @@
+amends "../group.pkl"
+
+import "../builtins.pkl"
+
+builtinNames = List("deadnix", "nixf_diagnose")
+
+customSteps {
+  // Format after the linter, because its fix can leave code that is not formatted.
+  ["nix_fmt"] = (builtins.steps["nix_fmt"]) {
+    depends = List("deadnix")
+  }
+}

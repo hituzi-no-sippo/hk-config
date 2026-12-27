@@ -1,0 +1,7 @@
+[default.extend-words]
+# A linter for JavaScript monorepos (https://github.com/QuiiBz/sherif).
+sherif = "sherif"
+# The successor of jactionlint (https://github.com/jdx/arbitre).
+arbitre = "arbitre"
+# A data format of Clojure. `*.edn` is in the globs of clj_kondo.
+edn = "edn"

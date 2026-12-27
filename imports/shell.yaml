@@ -1,0 +1,8 @@
+---
+packages:
+  - name: koalaman/shellcheck@v0.12.0
+  - name: mvdan/sh@v3.15.0
+  # Not in the presets, only in `steps/shuck.pkl`.
+  - name: ewhauser/shuck@v0.2.13
+  # Runs the tests in `tests/`.
+  - name: bats-core/bats-core@v1.14.0

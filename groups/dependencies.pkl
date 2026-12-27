@@ -1,0 +1,14 @@
+amends "../group.pkl"
+
+import "../builtins.pkl"
+
+customSteps {
+  ["osv_scanner"] = (builtins.steps["osv_scanner"]) {
+    // Leave out hk's tests with a vulnerable dependency: they ask api.osv.dev,
+    // and a failure of that site would stop every pull request.
+    tests = new {
+      ["check lockfile without dependencies"] =
+        builtins.steps["osv_scanner"].tests["check lockfile without dependencies"]
+    }
+  }
+}

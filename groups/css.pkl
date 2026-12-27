@@ -1,0 +1,13 @@
+amends "../group.pkl"
+
+import "../builtins.pkl"
+
+customSteps {
+  ["stylelint"] = (builtins.steps["stylelint"]) {
+    // stylelint fails without a configuration. In `package.json`, its version is a string.
+    // The options of `git grep` override the git settings of the user.
+    step_condition =
+      module.hasFile(List("**/.stylelintrc*", "**/.config/stylelintrc*", "**/stylelint.config.*"))
+        + #" || exec_ok("git grep -qG --no-recurse-submodules --untracked '\"stylelint\": *{' -- '*package.json'")"#
+  }
+}

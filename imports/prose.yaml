@@ -1,0 +1,4 @@
+---
+packages:
+  - name: Automattic/harper/harper-cli@v3.4.0
+  - name: vale-cli/vale@v3.33.1

@@ -1,0 +1,3 @@
+amends "../group.pkl"
+
+builtinNames = List("pkl", "pkl_format")

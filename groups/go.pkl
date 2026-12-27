@@ -1,0 +1,12 @@
+amends "../group.pkl"
+
+import "../builtins.pkl"
+
+builtinNames = List("golangci_lint", "gomod_tidy")
+
+customSteps {
+  // Format after the linter, because its fix can leave code that is not formatted.
+  ["golangci_lint_fmt"] = (builtins.steps["golangci_lint_fmt"]) {
+    depends = List("golangci_lint")
+  }
+}

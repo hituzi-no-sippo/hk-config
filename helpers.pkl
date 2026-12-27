@@ -1,0 +1,367 @@
+/// Steps and helpers for the hk-config presets.
+module hk_config.helpers
+
+import "package://github.com/jdx/hk/releases/download/v2.19.0/hk@2.19.0#/Config.pkl"
+
+import "./builtins.pkl" as hkBuiltins
+
+/// The hk group of the `git` steps. It runs first: when one of its steps fails, hk does not start
+/// the other groups, so no step rewrites a file that has merge conflict markers.
+gitGroup: String = "git"
+
+/// The hk group of the steps that change any text file, such as `trailing_whitespace`. It runs before [mainGroup].
+///
+/// In one group, `fix_smart_quotes` can add quotes to the YAML in Markdown that `ryl_markdown_format`
+/// would have removed, and then `hk check` fails after `hk fix`.
+/// `typos` changes nothing, but a typo stops `hk fix` here, before the steps of [mainGroup].
+textGroup: String = "text"
+
+/// The hk group of every step that is not in another hk group.
+///
+/// hk starts a group only after the group before it ends, so the presets use few groups.
+/// To change a step, use the name of its hk group as the key:
+/// `(helpers.preset(new {})) { [helpers.mainGroup] { steps { ["oxfmt"] { ... } } } }`.
+mainGroup: String = "main"
+
+/// The hk group of the steps that check the commit message. They run only in the `commit-msg` hook.
+commitMsgGroup: String = "commit-msg"
+
+/// The hk group of the steps in the group [name] of [catalog].
+local function hkGroup(name: String): String =
+  if (name == "git")
+    gitGroup
+  else if (List("text", "spelling").contains(name))
+    textGroup
+  else if (name == "commit-msg")
+    commitMsgGroup
+  else
+    mainGroup
+
+/// Every hk builtin by its name, including those in [excludedBuiltins].
+///
+/// To use a builtin that the presets leave out, take it from here.
+/// A builtin read from `hk:/Builtins.pkl` is of another package's class and fails the type check.
+builtins: Mapping<String, Config.Step> = hkBuiltins.steps
+
+/// The steps of each file in `groups/`, by the file's name.
+///
+/// A builtin that is neither here nor in [excludedBuiltins] goes into the `ungrouped` group,
+/// so builtins that a new hk release adds run without a change here.
+local groupFiles: Mapping<String, Mapping<String, Config.Step>> = new {
+  ["git"] = import("./groups/git.pkl").steps
+  ["text"] = import("./groups/text.pkl").steps
+  ["spelling"] = import("./groups/spelling.pkl").steps
+  ["secrets"] = import("./groups/secrets.pkl").steps
+  ["dependencies"] = import("./groups/dependencies.pkl").steps
+  ["renovate"] = import("./groups/renovate.pkl").steps
+  ["shebang"] = import("./groups/shebang.pkl").steps
+  ["hk"] = import("./groups/hk.pkl").steps
+  ["pkl"] = import("./groups/pkl.pkl").steps
+  ["javascript"] = import("./groups/javascript.pkl").steps
+  ["astro"] = import("./groups/astro.pkl").steps
+  ["css"] = import("./groups/css.pkl").steps
+  ["shell"] = import("./groups/shell.pkl").steps
+  ["ruby"] = import("./groups/ruby.pkl").steps
+  ["herb"] = import("./groups/herb.pkl").steps
+  ["python"] = import("./groups/python.pkl").steps
+  ["go"] = import("./groups/go.pkl").steps
+  ["rust"] = import("./groups/rust.pkl").steps
+  ["elixir"] = import("./groups/elixir.pkl").steps
+  ["php"] = import("./groups/php.pkl").steps
+  ["java"] = import("./groups/java.pkl").steps
+  ["kotlin"] = import("./groups/kotlin.pkl").steps
+  ["swift"] = import("./groups/swift.pkl").steps
+  ["dotnet"] = import("./groups/dotnet.pkl").steps
+  ["c-cpp"] = import("./groups/c-cpp.pkl").steps
+  ["bazel"] = import("./groups/bazel.pkl").steps
+  ["lua"] = import("./groups/lua.pkl").steps
+  ["nix"] = import("./groups/nix.pkl").steps
+  ["clojure"] = import("./groups/clojure.pkl").steps
+  ["snakemake"] = import("./groups/snakemake.pkl").steps
+  ["sql"] = import("./groups/sql.pkl").steps
+  ["xml"] = import("./groups/xml.pkl").steps
+  ["protobuf"] = import("./groups/protobuf.pkl").steps
+  ["toml"] = import("./groups/toml.pkl").steps
+  ["yaml"] = import("./groups/yaml.pkl").steps
+  ["markdown"] = import("./groups/markdown.pkl").steps
+  ["prose"] = import("./groups/prose.pkl").steps
+  ["file-names"] = import("./groups/file-names.pkl").steps
+  ["links"] = import("./groups/links.pkl").steps
+  ["typst"] = import("./groups/typst.pkl").steps
+  ["asciidoc"] = import("./groups/asciidoc.pkl").steps
+  ["rst"] = import("./groups/rst.pkl").steps
+  ["dotenv"] = import("./groups/dotenv.pkl").steps
+  ["just"] = import("./groups/just.pkl").steps
+  ["mise"] = import("./groups/mise.pkl").steps
+  ["aqua"] = import("./groups/aqua.pkl").steps
+  ["github-actions"] = import("./groups/github-actions.pkl").steps
+  ["terraform"] = import("./groups/terraform.pkl").steps
+  ["ansible"] = import("./groups/ansible.pkl").steps
+  ["docker"] = import("./groups/docker.pkl").steps
+  ["kubernetes"] = import("./groups/kubernetes.pkl").steps
+  ["openapi"] = import("./groups/openapi.pkl").steps
+  ["commit-msg"] = import("./groups/commit-msg.pkl").steps
+}
+
+/// The builtins that the presets leave out, by the reason.
+local excludedBuiltins: Mapping<String, List<String>> = new {
+  ["Overlaps oxfmt or ox_lint."] =
+    List(
+      "biome",
+      "bun_fmt",
+      "bun_lint",
+      "deno",
+      "dprint",
+      "eslint",
+      "jq",
+      "prettier",
+      "sort_package_json",
+      "standard_js",
+      "vp_fmt",
+      "vp_lint",
+      "xo",
+    )
+  ["Overlaps another step that the presets have or will have."] =
+    List(
+      "actionlint",
+      "alejandra",
+      "bandit",
+      "black",
+      "bun_check",
+      "cargo_check",
+      "check_conventional_commit",
+      "csharpier",
+      "cspell",
+      "deno_check",
+      "erb",
+      "err_check",
+      "flake8",
+      "gitleaks",
+      "go_fix",
+      "go_fmt",
+      "go_fumpt",
+      "go_imports",
+      "go_lines",
+      "go_sec",
+      "go_vet",
+      "hclfmt",
+      "isort",
+      "jactionlint",
+      "luacheck",
+      "mado",
+      "markdown_lint",
+      "mypy",
+      "nil",
+      "nixpkgs_format",
+      "protolint",
+      "pylint",
+      "pyrefly",
+      "pyright",
+      "python_check_ast",
+      "python_debug_statements",
+      "revive",
+      "rubocop_server",
+      "rustfmt",
+      "shellharden",
+      "standard_rb",
+      "staticcheck",
+      "taplo",
+      "taplo_format",
+      "tofu",
+      "tofu_validate",
+      "tsserver",
+      "yamlfmt",
+      "yamllint",
+      "yq",
+      "zuban",
+    )
+  ["Rewrites `uses:` to a commit SHA, which conflicts with gh_actions_lock."] =
+    List("pinact", "pinact_update")
+  ["Runs tests, a build, or a slow scan. Run it in CI or a task runner instead."] =
+    List("bun_test", "cargo_test", "go_vuln_check", "hk_test", "mix_test", "xcodebuild")
+  ["Needs project-specific setup, or has a narrow use."] =
+    List(
+      "contextlint",
+      "cspell_commit_message",
+      "forbid_submodules",
+      "mdschema",
+      "roslynator",
+      "terraform_docs",
+      "textlint",
+      "uv_export",
+    )
+  ["Experimental."] = List("herb_format")
+  ["Writes the same as the fix of the step `rumdl`."] = List("rumdl_format")
+}
+
+/// The names in [groupFiles] and [excludedBuiltins].
+/// Fails on an excluded name that hk does not have, and on a name that is listed twice.
+local listedNames: Set<String> =
+  let (excluded = excludedBuiltins.toMap().values.flatten())
+  let (names = groupFiles.toMap().values.flatMap((steps) -> steps.keys.toList()) + excluded)
+  let (missing = excluded.filter((name) -> !builtins.containsKey(name)))
+  let (repeated = names.filter((name) -> names.count((other) -> other == name) > 1).distinct)
+    if (!missing.isEmpty)
+      throw("helpers.pkl excludes builtins that hk does not have: \(missing.join(", "))")
+    else if (!repeated.isEmpty)
+      throw("Steps are listed more than once: \(repeated.join(", "))")
+    else
+      names.toSet()
+
+/// Every step of the presets, by the group names that [preset] excludes by.
+/// Step names are unique across groups.
+catalog: Mapping<String, Mapping<String, Config.Step>> =
+  let (ungrouped = builtins.toMap().filter((name, _) -> !listedNames.contains(name)))
+    groupFiles.toMap().put("ungrouped", ungrouped.toMapping()).toMapping()
+
+local stepNames: Set<String> =
+  catalog.toMap().values.flatMap((steps) -> steps.keys.toList()).toSet()
+
+local function checkNames(kind: String, names: List<String>, known: Set<String>): List<String> =
+  let (unknownNames = names.filter((n) -> !known.contains(n)))
+    if (unknownNames.isEmpty)
+      names
+    else
+      throw("Unknown \(kind) name(s) in the exclude list: \(unknownNames.join(", "))")
+
+/// [step] without the [excluded] steps in its `depends`.
+/// hk warns about a step that depends on a missing one, and then `hk_validate` fails.
+///
+/// Amends only a step that changes, because hk takes seconds to amend every step in every hook.
+local function withoutDepends(step: Config.Step, excluded: List<String>): Config.Step =
+  // hk reads a step that is written without `new Config.Step` as a `Dynamic`, which has no defaults.
+  let (depends = step.getPropertyOrNull("depends") ?? List())
+  let (depended = if (depends is String) List(depends) else depends)
+    if (depended.any((name) -> excluded.contains(name)))
+      (step) { depends = depended.filter((name) -> !excluded.contains(name)) }
+    else
+      step
+
+local excludeKeys: Set<String> = Set("step", "group")
+
+/// Every step of [catalog] except those named in [exclude], by hk group.
+///
+/// [exclude] takes optional `step` and `group` lists of names,
+/// such as `new { step = List("pkl_format"); group = List("git") }`.
+/// Unknown keys and names fail at evaluation time.
+function preset(exclude: Dynamic): Mapping<String, Config.Step | Config.Group> =
+  let (_ = checkNames("key", exclude.toMap().keys.toList(), excludeKeys))
+  let (excludedSteps = checkNames("step", exclude.getPropertyOrNull("step") ?? List(), stepNames))
+  let (
+    excludedGroups = checkNames("group", exclude.getPropertyOrNull("group") ?? List(), catalog.keys)
+  )
+  let (groups = catalog.toMap().filter((name, _) -> !excludedGroups.contains(name)))
+  let (missing = excludedSteps + excludedGroups.flatMap((name) -> catalog[name].keys.toList()))
+    List(gitGroup, textGroup, mainGroup, commitMsgGroup)
+      .toMap(
+        (name) -> name,
+        (name) ->
+          groups
+            .filter((group, _) -> hkGroup(group) == name)
+            .values
+            .fold(Map(), (all, steps) -> all + steps.toMap())
+            .filter((step, _) -> !excludedSteps.contains(step))
+            .mapValues((_, step) -> withoutDepends(step, missing)),
+      )
+      .filter((_, steps) -> !steps.isEmpty)
+      .mapValues((_, groupSteps) -> new Config.Group { steps = groupSteps.toMapping() })
+      .toMapping()
+
+/// The steps that can fail when an external site is down.
+///
+/// They run only in `check` and `fix`. If they stopped a push, the user would skip the hooks with
+/// `HK=0`, and with them the checks for secrets.
+///
+/// `tombi` and `zizmor` are not here, because [offlineEnv] keeps them off the network.
+local networkSteps: List<String> =
+  List(
+    // Downloads the advisories when the computer does not have them yet.
+    "bundle_audit",
+    "cargo_deny",
+    // Downloads the schemas.
+    "kubeconform",
+    "lychee",
+    "lychee_extended",
+    "osv_scanner",
+    "renovate_deps",
+    // Runs `terraform init`, which downloads the providers.
+    "terraform_validate",
+    // Needs the styles that `vale sync` downloads.
+    "vale",
+  )
+
+/// The steps that each hook leaves out. A hook that is not here leaves out those of `check`.
+///
+/// `no_commit_to_branch` runs only in `pre-commit`. Elsewhere it would fail on every run in `main`,
+/// such as in CI. `signed_commits` runs only in `pre-push`, because it needs the pushed refs.
+local skippedSteps: Mapping<String, List<String>> = new {
+  ["check"] = List("no_commit_to_branch", "signed_commits")
+  ["fix"] = List("no_commit_to_branch", "signed_commits")
+  // Only betterleaks looks for secrets before a commit, because the other two take seconds.
+  ["pre-commit"] = networkSteps + List("kingfisher", "trufflehog", "signed_commits")
+  ["pre-push"] = networkSteps + List("no_commit_to_branch")
+  ["commit-msg"] = List()
+}
+
+/// [step] as [hook] runs it.
+///
+/// A push also sends the commits that added a secret which a later commit removed, so `pre-push` looks
+/// for secrets in each commit. Only the steps that look for secrets have `scan`.
+///
+/// The files of the step do not matter then. hk would skip a step that has a `glob` when the pushed
+/// commits add a file and remove it again.
+local function forHook(hook: String, step: Config.Step): Config.Step =
+  if (hook == "pre-push" && step.getPropertyOrNull("scan") != null)
+    (step) {
+      scan = "commits"
+      glob = null
+      match_any = null
+      types = null
+      exclude = List()
+      dir = null
+    }
+  else
+    step
+
+/// The environment variables that keep steps off the network in the `pre-commit` and `pre-push` hooks.
+offlineEnv: Mapping<String, String> = new {
+  // Use the schemas in tombi and in its cache.
+  ["TOMBI_OFFLINE"] = "true"
+  // With a `GH_TOKEN`, zizmor asks GitHub.
+  ["ZIZMOR_OFFLINE"] = "true"
+}
+
+/// The entries of [steps] with only the steps that [hook] runs.
+///
+/// Use it also for a hook that the presets do not have, such as
+/// `["post-merge"] { steps = helpers.hookSteps("post-merge", module.steps) }`.
+/// Pass the module's `steps`, so that the steps that [preset] excludes stay excluded.
+/// An entry without steps for [hook] becomes an empty group (see `presets.pkl`).
+///
+/// A group is an entry with `steps`, not one that `is Config.Group`: hk reads a group that is written
+/// without `new Config.Group` as a `Dynamic`.
+function hookSteps(
+  hook: String,
+  steps: Mapping<String, Config.Step | Config.Group>,
+): Mapping<String, Config.Step | Config.Group> =
+  let (skipped = skippedSteps.getOrNull(hook) ?? skippedSteps["check"])
+    steps
+      .toMap()
+      .mapValues((name, entry) ->
+        if ((name == commitMsgGroup) != (hook == "commit-msg"))
+          new Config.Group {}
+        else if (entry.getPropertyOrNull("steps") != null)
+          (entry) {
+            steps =
+              entry.steps
+                .toMap()
+                .filter((step, _) -> !skipped.contains(step))
+                .mapValues((_, step) -> forHook(hook, withoutDepends(step, skipped)))
+                .toMapping()
+          }
+        else if (skipped.contains(name))
+          new Config.Group {}
+        else
+          forHook(hook, withoutDepends(entry, skipped))
+      )
+      .toMapping()

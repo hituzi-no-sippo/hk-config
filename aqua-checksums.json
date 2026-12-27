@@ -1,0 +1,194 @@
+{
+  "checksums": [
+    {
+      "id": "github_archive/github.com/bats-core/bats-core/v1.14.0",
+      "checksum": "BB537B70B15B732F6D8827DD6578E3D8CE166636CE1F18EA9A074184FCCE9177",
+      "algorithm": "sha256"
+    },
+    {
+      "id": "github_release/github.com/Automattic/harper/v3.4.0/harper-cli-x86_64-unknown-linux-gnu.tar.gz",
+      "checksum": "7E6770372E3CB8ADD29C7923C0C2B8BEC95CCB43FCBB5EADF7684CAA53C2B98B",
+      "algorithm": "sha256"
+    },
+    {
+      "id": "github_release/github.com/apple/pkl/0.33.2/pkl-linux-amd64",
+      "checksum": "BBED52AE778A1B403A919E68587862149BDD4B6B6BBB869DF4C92AA30BFB2DCE",
+      "algorithm": "sha256"
+    },
+    {
+      "id": "github_release/github.com/astral-sh/ruff/0.17.8/ruff-x86_64-unknown-linux-musl.tar.gz",
+      "checksum": "FDD7FAC9AC7658DB5C045C6683438E08E3F524F9BAD68ED7E898B96E3915B96E",
+      "algorithm": "sha256"
+    },
+    {
+      "id": "github_release/github.com/astral-sh/ty/1.5.0/ty-x86_64-unknown-linux-musl.tar.gz",
+      "checksum": "5E399A0D6299B2781657AA3FE1602D3EC18D47A39A262DD31F00BE56BE0A0023",
+      "algorithm": "sha256"
+    },
+    {
+      "id": "github_release/github.com/astral-sh/uv/0.14.0/uv-x86_64-unknown-linux-musl.tar.gz",
+      "checksum": "FAEA6F7A44BE208B108A0356A889CAD02491E558920276C8622CF8C9D2CACA08",
+      "algorithm": "sha256"
+    },
+    {
+      "id": "github_release/github.com/betterleaks/betterleaks/v2.0.3/betterleaks_2.0.3_linux_x64.tar.gz",
+      "checksum": "08300905D9C526A19712779BA05084A734ED9FDCC633DA72A8EC4A708A6BA2AC",
+      "algorithm": "sha256"
+    },
+    {
+      "id": "github_release/github.com/cocogitto/cocogitto/7.0.0/cocogitto-7.0.0-x86_64-unknown-linux-musl.tar.gz",
+      "checksum": "E03938FF2C4C86D71C00C0F3284DBBE95C5CA76FE34A51F33E945C23010D59BB",
+      "algorithm": "sha256"
+    },
+    {
+      "id": "github_release/github.com/crate-ci/typos/v1.52.2/typos-v1.52.2-x86_64-unknown-linux-musl.tar.gz",
+      "checksum": "3B13D1291281D39D01822E54035636487A7A0F228E70097899B1E33AEB0E7E93",
+      "algorithm": "sha256"
+    },
+    {
+      "id": "github_release/github.com/editorconfig-checker/editorconfig-checker/v4.1.0/editorconfig-checker-linux-amd64.tar.gz",
+      "checksum": "2F83E123EAA339172D06548ED726A969D774965B4DDC76CAD314959080C2337E",
+      "algorithm": "sha256"
+    },
+    {
+      "id": "github_release/github.com/ewhauser/shuck/v0.2.13/shuck-cli-x86_64-unknown-linux-musl.tar.xz",
+      "checksum": "455A4B5868702F6C416B7B1F3DA6526E03B67F2D2B03A8ED275639D9763712AD",
+      "algorithm": "sha256"
+    },
+    {
+      "id": "github_release/github.com/github/gh-actions-lock/v0.5.1/linux-amd64",
+      "checksum": "94009F287CFCC046FF371824824C203A8A44C981CA2DAC344052744897C29C3A",
+      "algorithm": "sha256"
+    },
+    {
+      "id": "github_release/github.com/google/keep-sorted/v0.12.0/keep-sorted_linux_amd64",
+      "checksum": "7EE6258121689254519EF7443AAEFBD7DC940DD09762DDD2D0F8DBB957B7B9B0",
+      "algorithm": "sha256"
+    },
+    {
+      "id": "github_release/github.com/google/osv-scanner/v2.8.0/osv-scanner_linux_amd64",
+      "checksum": "8EF2F8645E489D8801CFA658C6E7BACA2A51E8972170A09E80BEDD4CCB768494",
+      "algorithm": "sha256"
+    },
+    {
+      "id": "github_release/github.com/grafana/flint/v0.22.15/flint-x86_64-unknown-linux-gnu.tar.gz",
+      "checksum": "FA3CB260778FA5A3DDEBB3A8F789ADEE04B8FCC56CC4C38B49FCDB396D7854F4",
+      "algorithm": "sha256"
+    },
+    {
+      "id": "github_release/github.com/grafana/flint/v0.22.15/flint-x86_64-unknown-linux-musl.tar.gz",
+      "checksum": "55E3CF091D0B812507E3A6A4D9B355D16F44FC98E3A58973872EB8E873E3B87F",
+      "algorithm": "sha256"
+    },
+    {
+      "id": "github_release/github.com/hadolint/hadolint/v2.17.0/hadolint-linux-x86_64",
+      "checksum": "F6B18723466C74B16396A3D9A7018A7822592978A7246DDB6F4E2DE1357706B3",
+      "algorithm": "sha256"
+    },
+    {
+      "id": "github_release/github.com/immanuwell/dockerfile-roast/1.9.0/droast-linux-x86_64",
+      "checksum": "0BC75A11D1B26A6FCD6848546B390EF2AE30EFA49EE47A30702C27DA529BD130",
+      "algorithm": "sha256"
+    },
+    {
+      "id": "github_release/github.com/jdx/arbitre/v3.1.0/arbitre_3.1.0_linux_amd64.tar.gz",
+      "checksum": "158FC62366DA34CF3461E2B606CA64026C62BBC1C85B2E4B97D31A64ED9A13E9",
+      "algorithm": "sha256"
+    },
+    {
+      "id": "github_release/github.com/jdx/hk/v2.19.0/hk-x86_64-unknown-linux-gnu.tar.gz",
+      "checksum": "3CE40379A3889C7B8459DC68D6F266619C92367C277564543511FE1AE0DC7E07",
+      "algorithm": "sha256"
+    },
+    {
+      "id": "github_release/github.com/jqlang/jq/jq-1.8.2/jq-linux-amd64",
+      "checksum": "B1C22172DD303F3BE49E935AA56AA48A8B7A46E0BC838B4997D3BB451495870F",
+      "algorithm": "sha256"
+    },
+    {
+      "id": "github_release/github.com/koalaman/shellcheck/v0.12.0/shellcheck-v0.12.0.linux.x86_64.tar.xz",
+      "checksum": "28827970D4166F58329182A0593F506EA54B40E34F18414FF43392BAFF9DC754",
+      "algorithm": "sha256"
+    },
+    {
+      "id": "github_release/github.com/loeffel-io/ls-lint/v2.3.2/ls-lint-linux-amd64",
+      "checksum": "571E382A0908FD22393869FD0DFF575E6F17A6130211930FC43B37A1E0630068",
+      "algorithm": "sha256"
+    },
+    {
+      "id": "github_release/github.com/lycheeverse/lychee/lychee-v0.24.2/lychee-x86_64-unknown-linux-musl.tar.gz",
+      "checksum": "73657A111819A30C47C08352896796F23D64E4EB2B3ED39B6D32149241566FC5",
+      "algorithm": "sha256"
+    },
+    {
+      "id": "github_release/github.com/mongodb/kingfisher/v2.25.0/kingfisher-linux-x64.tgz",
+      "checksum": "B228B9C0A16A0E41EA8FB55FC9FE07FE45424508FA350A2833226A971988C9AA",
+      "algorithm": "sha256"
+    },
+    {
+      "id": "github_release/github.com/mvdan/sh/v3.15.0/shfmt_v3.15.0_linux_amd64",
+      "checksum": "F2492D84C0608CCCADABF7B1F94F0B669352F17C5D19ECAC5F1418B6835F5E41",
+      "algorithm": "sha256"
+    },
+    {
+      "id": "github_release/github.com/owenlamont/ryl/v0.31.0/ryl-x86_64-unknown-linux-musl.tar.gz",
+      "checksum": "4634FE2B986B3B22F39E5CC4F5F2C5E00BB2AF4C4861AA0C0A5C721DA51149F0",
+      "algorithm": "sha256"
+    },
+    {
+      "id": "github_release/github.com/oxc-project/oxc/oxlint_v1.99.0/oxlint-x86_64-unknown-linux-musl.tar.gz",
+      "checksum": "420CBAD7BD54DD4842565EA9987CA87A8C990F5215D91CF69678D54AAAFA730C",
+      "algorithm": "sha256"
+    },
+    {
+      "id": "github_release/github.com/rvben/rumdl/v0.4.4/rumdl-v0.4.4-x86_64-unknown-linux-musl.tar.gz",
+      "checksum": "790EE6380C6DC5488F66EB8BFDCF0148132641CD797DB89F2B7AD75A950F88C0",
+      "algorithm": "sha256"
+    },
+    {
+      "id": "github_release/github.com/spinel-coop/rv/v0.7.2/rv-x86_64-unknown-linux-gnu.tar.xz",
+      "checksum": "B8279CD38EEF705AF1B8B273B356EC0A478E6D1023E1E89883A7249F177FD3E0",
+      "algorithm": "sha256"
+    },
+    {
+      "id": "github_release/github.com/suzuki-shunsuke/ghalint/v1.6.0/ghalint_1.6.0_linux_amd64.tar.gz",
+      "checksum": "EDA1AF79C1A4A31C2DE5831CD1333AD582FA6FA72015F8E9C1C4525D550C1D35",
+      "algorithm": "sha256"
+    },
+    {
+      "id": "github_release/github.com/tombi-toml/tombi/v1.12.1/tombi-cli-1.12.1-x86_64-unknown-linux-musl.tar.gz",
+      "checksum": "D7B4D8E8934E28FCE9675E6BAB8208C0F640867C1FFFC32F611DA0203C6B3F3C",
+      "algorithm": "sha256"
+    },
+    {
+      "id": "github_release/github.com/trufflesecurity/trufflehog/v3.101.0/trufflehog_3.101.0_linux_amd64.tar.gz",
+      "checksum": "6E23E5A51C4BE627243C31300C3B00F0AA8582D8DE691C6BE1D0A0B4E4108B67",
+      "algorithm": "sha256"
+    },
+    {
+      "id": "github_release/github.com/vale-cli/vale/v3.33.1/vale_3.33.1_Linux_64-bit.tar.gz",
+      "checksum": "72EA3B5B3FD73A06C036E30327FEBA0D0F90B76BB0921164BE389F3FEEEA6BF1",
+      "algorithm": "sha256"
+    },
+    {
+      "id": "github_release/github.com/zavoloklom/docker-compose-linter/v3.1.0/dclint-alpine-amd64",
+      "checksum": "6AC50660C3AC5B8EF3D453EDBE5FE22C82875C4CD0173074FF87BE69C391B852",
+      "algorithm": "sha256"
+    },
+    {
+      "id": "github_release/github.com/zavoloklom/docker-compose-linter/v3.1.0/dclint-bullseye-amd64",
+      "checksum": "5834586AF5D3A5D3721DBB781CD87B4193E498F53671562864CA15567D1D42AC",
+      "algorithm": "sha256"
+    },
+    {
+      "id": "github_release/github.com/zizmorcore/zizmor/v1.33.1/zizmor-x86_64-unknown-linux-gnu.tar.gz",
+      "checksum": "3E6A301C7A820A2501915F5A9DE8C0486DA82BDEC7965F068477538A98743D43",
+      "algorithm": "sha256"
+    },
+    {
+      "id": "registries/github_content/github.com/aquaproj/aqua-registry/v4.610.0/registry.yaml",
+      "checksum": "3BC9BF3A95178037F6DE3FC935A76184B68EF3CF96FB91F49F360F44B4E1E958",
+      "algorithm": "sha256"
+    }
+  ]
+}

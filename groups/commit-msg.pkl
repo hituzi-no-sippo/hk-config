@@ -1,0 +1,77 @@
+amends "../group.pkl"
+
+import "package://github.com/jdx/hk/releases/download/v2.19.0/hk@2.19.0#/Config.pkl"
+
+import "../builtins.pkl"
+
+/// Runs [script] of the tool [name] in a shell, with the message as git will save it in `message`.
+///
+/// It drops the comments, and the diff that `git commit -v` puts below the scissors line.
+/// The messages that git writes pass without [script].
+/// [script] can write to the directory `dir`, which is new and removed afterwards. It is in the git
+/// directory: when the other step fails, hk kills this one before it removes `dir`, and the next
+/// commit replaces it. It is not next to the message, which is in `/tmp` when hk checks a range of
+/// commits. There, aqua and mise do not find the tools of the repository.
+/// The path is an argument, because hk does not quote it in the text of a command.
+local function checkMessage(name: String, script: String): Config.CommandSpec = new {
+  command = new Config.Command {
+    argv =
+      List(
+        "sh",
+        "-ec",
+        #"""
+        [ -f "$1" ] || { echo "$1 is not a file" >&2; exit 1; }
+        message=$(sed '/ -\{24\} >8 -\{24\}$/,$d' "$1" | git stripspace --strip-comments)
+        case $message in
+        'Merge '* | 'fixup! '* | 'squash! '* | 'amend! '* | 'Revert "'* | 'Reapply "'*) exit ;;
+        esac
+        dir=$(git rev-parse --absolute-git-dir)/COMMIT_EDITMSG.hk-\#(name)
+        rm -rf "$dir"
+        mkdir "$dir"
+        trap 'rm -rf "$dir"' EXIT
+        \#(script)
+        """#,
+        "sh",
+        "{{commit_msg_file}}",
+      )
+  }
+  effect = "read"
+}
+
+customSteps {
+  ["cocogitto_commit_msg"] = (builtins.steps["cocogitto_commit_msg"]) {
+    // cog 7.0.0 crashes when it finds no valid name and email in the git config, and it does not
+    // find all that git does. It only needs them to exist, so run it in a repository that has them.
+    // `env -i` keeps the variables of the hook, such as GIT_DIR, from pointing to the real one.
+    // https://github.com/cocogitto/cocogitto/issues/577
+    check =
+      checkMessage(
+        "cog",
+        #"""
+        env -i PATH="$PATH" GIT_CONFIG_NOSYSTEM=1 git init --quiet --template= "$dir"
+        printf '[user]\nname = hk\nemail = hk@example.com\n' >>"$dir/.git/config"
+        if [ -f cog.toml ]; then cp cog.toml "$dir"; fi
+        cd "$dir"
+        printf '%s\n' "$message" | env -u GIT_DIR -u GIT_WORK_TREE cog --quiet verify --file -
+        """#,
+      )
+  }
+  ["harper_commit_message"] = (builtins.steps["harper_commit_message"]) {
+    // The same condition as the step harper.
+    step_condition = module.hasFile(List(".harper-dictionary.txt"))
+    // The type and trailers such as `Signed-off-by:` are not prose: harper rejects `perf:` and
+    // names, and a dictionary does not help. Without the type, the subject starts in lower case.
+    // harper reads stdin as plain text, so give it a Markdown file, where it skips code.
+    // The rule Dashes rejects options such as `--all` outside of code.
+    check =
+      checkMessage(
+        "harper",
+        #"""
+        printf '%s\n' "$message" |
+          sed -E -e '1s/^[A-Za-z]+(\([^)]*\))?!?: *//' -e '/^([A-Za-z-]+-[Bb]y|Cc): /d' >"$dir/message.md"
+        harper-cli lint --ignore SentenceCapitalization --ignore Dashes \
+          --user-dict-path .harper-dictionary.txt "$dir/message.md"
+        """#,
+      )
+  }
+}

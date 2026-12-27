@@ -1,0 +1,3 @@
+amends "../group.pkl"
+
+builtinNames = List("check_executables_have_shebangs", "check_shebang_scripts_are_executable")

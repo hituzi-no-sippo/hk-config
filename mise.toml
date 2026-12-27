@@ -1,0 +1,9 @@
+[tools]
+# The oxfmt binary from aqua cannot read stdin (`--stdin-filepath`), which hk's oxfmt builtin uses.
+"npm:oxfmt" = "0.79.0"
+# The aqua registry has no package for these.
+"npm:knip" = "6.57.0"
+"npm:sherif" = "1.13.0"
+"npm:typescript" = "7.1.2"
+"npm:stylelint" = "18.2.0"
+"npm:vite-plus" = "1.12.0"

@@ -1,0 +1,3 @@
+---
+packages:
+  - name: google/osv-scanner@v2.8.0

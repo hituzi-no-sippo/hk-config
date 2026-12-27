@@ -1,0 +1,4 @@
+---
+packages:
+  # Installs rubocop for the tests (see `tests/run.sh`).
+  - name: spinel-coop/rv@v0.7.2
